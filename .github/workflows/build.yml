@@ -1,0 +1,38 @@
+name: Build Wii U (.wuhb)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitppc:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install SDL2 dependencies for Wii U
+        run: |
+          dkp-pacman -Syu --noconfirm wiiu-sdl2 wiiu-sdl2_image wiiu-sdl2_mixer wiiu-sdl2_ttf
+
+      - name: Download original Bad Time Simulator assets
+        run: |
+          git clone --depth 1 https://github.com temp_bts
+          mkdir -p romfs/attacks romfs/images romfs/media
+          cp temp_bts/Files/sans_*.csv romfs/attacks/
+          cp -r temp_bts/images/* romfs/images/ 2>/dev/null || true
+          cp -r temp_bts/media/* romfs/media/ 2>/dev/null || true
+          rm -rf temp_bts
+
+      - name: Compile Wii U Homebrew
+        run: make
+
+      - name: Upload .wuhb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BadTimeSimulator-WiiU
+          path: "*.wuhb"
