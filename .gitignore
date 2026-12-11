@@ -1,0 +1,6 @@
+# Arquivos do jogo original (jcw87) são baixados na hora do build, não ficam neste repositório.
+romfs/
+build/
+*.wuhb
+*.rpx
+*.elf
