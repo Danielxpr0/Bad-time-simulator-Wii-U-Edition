@@ -52,7 +52,7 @@ $(TARGET).rpx: $(TARGET).elf
 	elf2rpl $< $@
 
 $(TARGET).wuhb: $(TARGET).rpx
-	wuhbtool $< $@ --content=$(ROMFS) --name="$(APP_NAME)" --short-name="$(APP_SHORT)" --author="$(APP_AUTHOR)"
+	wuhbtool $< $@ --content=$(ROMFS) --name="$(APP_NAME)" --short-name="$(APP_SHORT)" --author="$(APP_AUTHOR)" --icon=assets/icon.png
 
 clean:
 	rm -rf $(BUILD) $(TARGET).elf $(TARGET).rpx $(TARGET).wuhb
