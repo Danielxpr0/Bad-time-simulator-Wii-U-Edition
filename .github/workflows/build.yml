@@ -1,0 +1,40 @@
+name: Build Wii U (.wuhb)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitppc:latest
+    steps:
+      - name: Baixar este repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar SDL2 para Wii U e pkg-config
+        run: |
+          (command -v pkg-config >/dev/null) || (apt-get update && apt-get install -y pkg-config)
+          dkp-pacman -Sy --noconfirm wiiu-sdl2 wiiu-sdl2_image wiiu-sdl2_mixer
+
+      - name: Baixar os arquivos do jogo original
+        run: git clone --depth 1 https://github.com/jcw87/c2-sans-fight original
+
+      - name: Montar romfs
+        run: tools/prepare_romfs.sh original
+
+      - name: Testar o nucleo da luta (sem tela)
+        run: |
+          g++ -std=c++17 -O1 -o headless src/core/timeline.cpp src/core/battle.cpp tests/headless.cpp
+          ./headless romfs/attacks
+
+      - name: Compilar para Wii U
+        run: make
+
+      - name: Guardar o .wuhb
+        uses: actions/upload-artifact@v4
+        with:
+          name: bad-time-simulator-wiiu
+          path: bts.wuhb

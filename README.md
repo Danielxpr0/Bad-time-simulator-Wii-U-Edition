@@ -5,9 +5,14 @@ Port para Wii U (homebrew, Aroma) do **Bad Time Simulator (Sans Fight)** origina
 Este repositório contém apenas o código do port. Os arquivos do jogo original (sprites, sons, ataques em CSV) **não** estão aqui:
 o build baixa tudo do repositório do jcw87 na hora de compilar.
 
+## Como gerar o .wuhb
+O GitHub compila sozinho (aba **Actions**). Baixe o `.wuhb` em *Artifacts* e copie para `SD:/wiiu/apps/`.
+**Não publique o .wuhb**: ele contém os arquivos do jogo original.
+
 ## Estado atual
 - `src/core`: núcleo da luta em C++ (interpretador dos CSVs de ataque, coração, ossos, Gaster Blasters, plataformas, HP/KR).
 - `tests/headless.cpp`: teste sem tela que roda os 23 ataques do jogo original.
+- `src/main.cpp`: tela, som e controles (SDL2). Versão de teste: escolhe um ataque e roda a luta.
 
 ## Testar o núcleo no computador
 ```
