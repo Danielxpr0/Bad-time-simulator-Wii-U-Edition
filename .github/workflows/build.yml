@@ -14,16 +14,21 @@ jobs:
       - name: Baixar este repositorio
         uses: actions/checkout@v4
 
-      - name: Instalar SDL2 para Wii U e pkg-config
+      - name: Conferir SDL2 para Wii U e pkg-config
         run: |
           (command -v pkg-config >/dev/null) || (apt-get update && apt-get install -y pkg-config)
-          ok=0
-          for i in 1 2 3 4 5; do
-            if dkp-pacman -Sy --noconfirm wiiu-sdl2 wiiu-sdl2_image wiiu-sdl2_mixer; then ok=1; break; fi
-            echo "tentativa $i falhou, esperando para tentar de novo..."
-            sleep 20
-          done
-          [ "$ok" = 1 ] || exit 1
+          L=/opt/devkitpro/portlibs/wiiu/lib
+          if [ -f $L/libSDL2.a ] && [ -f $L/libSDL2_image.a ] && [ -f $L/libSDL2_mixer.a ]; then
+            echo "SDL2, SDL2_image e SDL2_mixer ja estao na imagem do devkitPro"
+          else
+            ok=0
+            for i in 1 2 3 4 5; do
+              if dkp-pacman -Sy --noconfirm wiiu-sdl2 wiiu-sdl2_image wiiu-sdl2_mixer; then ok=1; break; fi
+              echo "tentativa $i falhou, esperando para tentar de novo..."
+              sleep 20
+            done
+            [ "$ok" = 1 ] || exit 1
+          fi
 
       - name: Baixar os arquivos do jogo original
         run: git clone --depth 1 https://github.com/jcw87/c2-sans-fight original
