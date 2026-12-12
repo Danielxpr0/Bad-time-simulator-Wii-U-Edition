@@ -64,24 +64,6 @@ static SDL_Texture* loadTex(const std::string& rel) {
     return t;
 }
 
-// Textura com R e B trocados (o coração vermelho vira azul).
-static SDL_Texture* loadSwapped(const std::string& rel) {
-    SDL_Surface* s0 = IMG_Load(path(rel).c_str());
-    if (!s0) return nullptr;
-    SDL_Surface* s = SDL_ConvertSurfaceFormat(s0, SDL_PIXELFORMAT_RGBA32, 0);
-    SDL_FreeSurface(s0);
-    if (!s) return nullptr;
-    SDL_LockSurface(s);
-    for (int y = 0; y < s->h; ++y) {
-        Uint8* row = static_cast<Uint8*>(s->pixels) + y * s->pitch;
-        for (int x = 0; x < s->w; ++x) std::swap(row[x * 4 + 0], row[x * 4 + 2]);
-    }
-    SDL_UnlockSurface(s);
-    SDL_Texture* t = SDL_CreateTextureFromSurface(gR, s);
-    SDL_FreeSurface(s);
-    return t;
-}
-
 // ---------------------------------------------------------------- texto
 static SDL_Texture* gFont = nullptr;
 static const int kCw = 8, kCh = 14;
@@ -160,7 +142,7 @@ static Input readInput() {
 
 // ---------------------------------------------------------------- desenho
 struct Tex {
-    SDL_Texture *heart = nullptr, *heartBlue = nullptr, *boneH = nullptr, *boneV = nullptr, *platform = nullptr,
+    SDL_Texture *heart = nullptr, *boneH = nullptr, *boneV = nullptr, *platform = nullptr,
                 *blaster = nullptr, *white = nullptr;
     SDL_Texture* blasterFire[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
 } T;
@@ -256,16 +238,18 @@ static void drawBattle(const Battle& b, double clock) {
             SDL_Rect dst{static_cast<int>(bl.x - bl.w / 2) + sx, static_cast<int>(bl.y - bl.h / 2) + sy,
                          static_cast<int>(bl.w), static_cast<int>(bl.h)};
             SDL_SetTextureColorMod(tex, 255, 255, 255);
-            SDL_RenderCopyEx(gR, tex, nullptr, &dst, bl.ang - 90.0, nullptr, SDL_FLIP_NONE);
+            SDL_RenderCopyEx(gR, tex, nullptr, &dst, bl.ang, nullptr, SDL_FLIP_NONE);
         }
     }
 
     // coração
     if (b.heartVisible && b.heartMode != HEART_DEAD) {
-        SDL_Texture* h = (b.heartMode == HEART_BLUE) ? T.heartBlue : T.heart;
+        SDL_Texture* h = T.heart;
         if (h) {
+            if (b.heartMode == HEART_BLUE) SDL_SetTextureColorMod(h, 0, 60, 255);
+            else SDL_SetTextureColorMod(h, 255, 0, 0);
             SDL_Rect dst{static_cast<int>(std::lround(b.heartX)) - 8 + sx, static_cast<int>(std::lround(b.heartY)) - 8 + sy, 16, 16};
-            SDL_RenderCopy(gR, h, nullptr, &dst);
+            SDL_RenderCopyEx(gR, h, nullptr, &dst, b.heartAngle, nullptr, SDL_FLIP_NONE);
         }
     }
 
@@ -320,7 +304,6 @@ int main(int, char**) {
     findRoot();
     gFont = IMG_LoadTexture_RW(gR, SDL_RWFromConstMem(kFontPng, static_cast<int>(kFontPngSize)), 1);
     T.heart = loadTex("img/heart.png");
-    T.heartBlue = loadSwapped("img/heart.png");
     T.boneH = loadTex("img/boneh.png");
     T.boneV = loadTex("img/bonev.png");
     T.platform = loadTex("img/platform.png");
