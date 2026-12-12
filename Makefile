@@ -31,7 +31,12 @@ OBJS := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRCS))
 CXXFLAGS := -g -O2 -Wall -std=gnu++17 -ffunction-sections $(MACHDEP) -D__WIIU__ -D__WUT__ \
             -I$(DEVKITPRO)/wut/include -Isrc/core $(SDL_CFLAGS)
 LDFLAGS  := -g $(MACHDEP) $(RPXSPECS) -L$(DEVKITPRO)/wut/lib
-LIBS     := $(SDL_LIBS) -lwut
+ROMFS_LIB := $(firstword $(wildcard $(DEVKITPRO)/wut/lib/libromfs-wiiu.a $(DEVKITPRO)/portlibs/wiiu/lib/libromfs-wiiu.a))
+ifneq ($(ROMFS_LIB),)
+CXXFLAGS += -DHAVE_ROMFS
+LIBS_ROMFS := -lromfs-wiiu
+endif
+LIBS     := $(SDL_LIBS) $(LIBS_ROMFS) -lwut
 
 .PHONY: all clean
 all: $(TARGET).wuhb

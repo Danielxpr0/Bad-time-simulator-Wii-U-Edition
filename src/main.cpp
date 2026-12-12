@@ -18,15 +18,37 @@
 
 using namespace bts;
 
-#ifdef __WIIU__
-static const char* kRoot = "romfs:/";
-#else
-static const char* kRoot = "romfs/";
+#include "font_data.h"
+
+#ifdef HAVE_ROMFS
+#include <romfs-wiiu.h>
 #endif
+
+static std::string gRoot = "romfs/";
+static std::string gRootInfo;   // mostrado no menu para diagnóstico
+static int gTexOk = 0, gTexFail = 0;
 
 static SDL_Renderer* gR = nullptr;
 
-static std::string path(const std::string& rel) { return std::string(kRoot) + rel; }
+static std::string path(const std::string& rel) { return gRoot + rel; }
+
+static bool fileExists(const std::string& p) {
+    std::ifstream f(p, std::ios::binary);
+    return f.good();
+}
+
+// O Wii U monta o conteúdo do .wuhb em lugares diferentes conforme o carregador; testamos os mais comuns.
+static void findRoot() {
+    const char* cands[] = {"romfs:/", "/vol/content/", "fs:/vol/content/", "content:/", "romfs/", "./romfs/", "wiiu/apps/bts/romfs/"};
+    gRootInfo = "NENHUM CAMINHO FUNCIONOU";
+    for (const char* c : cands) {
+        if (fileExists(std::string(c) + "attacks/sans_spare.csv")) {
+            gRoot = c;
+            gRootInfo = std::string("ARQUIVOS: ") + c;
+            return;
+        }
+    }
+}
 
 static std::string readFile(const std::string& p) {
     std::ifstream f(p, std::ios::binary);
@@ -37,7 +59,8 @@ static std::string readFile(const std::string& p) {
 
 static SDL_Texture* loadTex(const std::string& rel) {
     SDL_Texture* t = IMG_LoadTexture(gR, path(rel).c_str());
-    if (!t) std::fprintf(stderr, "textura nao carregou: %s (%s)\n", rel.c_str(), IMG_GetError());
+    if (!t) { ++gTexFail; std::fprintf(stderr, "textura nao carregou: %s (%s)\n", rel.c_str(), IMG_GetError()); }
+    else ++gTexOk;
     return t;
 }
 
@@ -288,10 +311,14 @@ int main(int, char**) {
     if (!gR) gR = SDL_CreateRenderer(win, -1, 0);
     SDL_RenderSetLogicalSize(gR, 640, 480);
 
+#ifdef HAVE_ROMFS
+    romfsInit();
+#endif
     Mix_OpenAudio(48000, MIX_DEFAULT_FORMAT, 2, 2048);
     Mix_AllocateChannels(32);
 
-    gFont = loadTex("font.png");
+    findRoot();
+    gFont = IMG_LoadTexture_RW(gR, SDL_RWFromConstMem(kFontPng, static_cast<int>(kFontPngSize)), 1);
     T.heart = loadTex("img/heart.png");
     T.heartBlue = loadSwapped("img/heart.png");
     T.boneH = loadTex("img/boneh.png");
@@ -350,6 +377,9 @@ int main(int, char**) {
                          on ? 255 : 200, on ? 255 : 200, on ? 0 : 200);
             }
             drawText("D-PAD: ESCOLHER   A: LUTAR", 110, 440, 2, 160, 160, 160);
+            drawText(gRootInfo + "  IMG " + std::to_string(gTexOk) + "/" + std::to_string(gTexOk + gTexFail) +
+                     "  SOM " + std::to_string(gSounds.size()), 8, 460, 1,
+                     gRootInfo.rfind("ARQUIVOS", 0) == 0 ? 120 : 255, gRootInfo.rfind("ARQUIVOS", 0) == 0 ? 255 : 80, 80);
 
             if (in.down && !prev.down) sel = (sel + 1) % kAttackCount;
             if (in.up && !prev.up) sel = (sel + kAttackCount - 1) % kAttackCount;
