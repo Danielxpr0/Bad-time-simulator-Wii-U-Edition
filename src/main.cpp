@@ -138,7 +138,7 @@ static Input readInput() {
 // ---------------------------------------------------------------- desenho
 struct Tex {
     SDL_Texture *heart = nullptr, *heartBlue = nullptr, *boneH = nullptr, *boneV = nullptr, *platform = nullptr,
-                *blaster = nullptr;
+                *blaster = nullptr, *white = nullptr;
     SDL_Texture* blasterFire[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
 } T;
 
@@ -210,22 +210,17 @@ static void drawBattle(const Battle& b, double clock) {
     // blasters e feixes
     for (const Blaster& bl : b.blasters) {
         if (bl.beamVisible && bl.opacity > 0) {
-            // feixe: retângulo girado, desenhado como linha grossa com vários retângulos finos
-            const double ang = bl.ang * 3.14159265358979 / 180.0;
-            const double ca = std::cos(ang), sa = std::sin(ang);
+            // feixe: um único retângulo girado (uma chamada de desenho só)
             const double sc = bl.h / 44.0 / 2.0;
-            const double ox = bl.x + ca * 70.0 * sc, oy = bl.y + sa * 70.0 * sc;
+            const double ang = bl.ang * 3.14159265358979 / 180.0;
+            const double ox = bl.x + std::cos(ang) * 70.0 * sc, oy = bl.y + std::sin(ang) * 70.0 * sc;
             const double thick = std::max(2.0, bl.baseSize * 3.0 / 4.0 + bl.sineSize);
             const Uint8 alpha = static_cast<Uint8>(std::max(0.0, std::min(100.0, bl.opacity)) * 2.55);
-            SDL_SetRenderDrawBlendMode(gR, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(gR, 255, 255, 255, alpha);
-            for (int t = 0; t < 900; t += 2) {
-                const double cx = ox + ca * t + sx, cy = oy + sa * t + sy;
-                // pequeno quadrado no centro do feixe, largura = espessura
-                SDL_Rect rc;
-                if (std::fabs(ca) < 0.01) rc = SDL_Rect{static_cast<int>(cx - thick / 2), static_cast<int>(cy), static_cast<int>(thick), 2};
-                else rc = SDL_Rect{static_cast<int>(cx), static_cast<int>(cy - thick / 2), 2, static_cast<int>(thick)};
-                SDL_RenderFillRect(gR, &rc);
+            if (T.white) {
+                SDL_SetTextureAlphaMod(T.white, alpha);
+                SDL_Rect dst{static_cast<int>(ox) + sx, static_cast<int>(oy - thick / 2) + sy, 900, static_cast<int>(thick)};
+                SDL_Point pivot{0, static_cast<int>(thick / 2)};
+                SDL_RenderCopyEx(gR, T.white, nullptr, &dst, bl.ang, &pivot, SDL_FLIP_NONE);
             }
         }
         SDL_Texture* tex = T.blaster;
@@ -289,7 +284,7 @@ int main(int, char**) {
     }
     IMG_Init(IMG_INIT_PNG);
     SDL_Window* win = SDL_CreateWindow("Bad Time Simulator", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 1280, 720, 0);
-    gR = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
+    gR = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!gR) gR = SDL_CreateRenderer(win, -1, 0);
     SDL_RenderSetLogicalSize(gR, 640, 480);
 
@@ -304,6 +299,15 @@ int main(int, char**) {
     T.platform = loadTex("img/platform.png");
     T.blaster = loadTex("img/blaster.png");
     for (int i = 0; i < 5; ++i) T.blasterFire[i] = loadTex("img/blaster_fire" + std::to_string(i) + ".png");
+    {
+        SDL_Surface* ws = SDL_CreateRGBSurfaceWithFormat(0, 1, 1, 32, SDL_PIXELFORMAT_RGBA32);
+        if (ws) {
+            SDL_FillRect(ws, nullptr, SDL_MapRGBA(ws->format, 255, 255, 255, 255));
+            T.white = SDL_CreateTextureFromSurface(gR, ws);
+            SDL_FreeSurface(ws);
+            if (T.white) SDL_SetTextureBlendMode(T.white, SDL_BLENDMODE_BLEND);
+        }
+    }
     loadSounds();
     openPads();
 
@@ -314,6 +318,8 @@ int main(int, char**) {
     double clock = 0, hold = 0;
     Uint32 last = SDL_GetTicks();
     bool quit = false;
+    int fpsFrames = 0, fpsShown = 0;
+    double fpsClock = 0;
 
     while (!quit) {
         SDL_Event e;
@@ -380,6 +386,14 @@ int main(int, char**) {
                 mode = MENU;
             }
         }
+        ++fpsFrames;
+        fpsClock += dt;
+        if (fpsClock >= 1.0) {
+            fpsShown = static_cast<int>(fpsFrames / fpsClock + 0.5);
+            fpsFrames = 0;
+            fpsClock = 0;
+        }
+        drawText("FPS " + std::to_string(fpsShown), 540, 8, 1, 120, 255, 120);
         drawFrameOutline();
         prev = in;
         SDL_RenderPresent(gR);
