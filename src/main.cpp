@@ -15,10 +15,10 @@
 #include <vector>
 
 #include "battle.hpp"
+#include "game.hpp"
 
 using namespace bts;
 
-#include "font_data.h"
 
 #ifdef HAVE_ROMFS
 #include <romfs-wiiu.h>
@@ -64,20 +64,78 @@ static SDL_Texture* loadTex(const std::string& rel) {
     return t;
 }
 
-// ---------------------------------------------------------------- texto
-static SDL_Texture* gFont = nullptr;
-static const int kCw = 8, kCh = 14;
-
-static void drawText(const std::string& s, int x, int y, int scale = 2, Uint8 r = 255, Uint8 g = 255, Uint8 b = 255) {
-    if (!gFont) return;
-    SDL_SetTextureColorMod(gFont, r, g, b);
-    for (char c : s) {
-        int i = (c >= 32 && c < 127) ? c - 32 : 0;
-        SDL_Rect src{(i % 16) * kCw, (i / 16) * kCh, kCw, kCh};
-        SDL_Rect dst{x, y, kCw * scale, kCh * scale};
-        SDL_RenderCopy(gR, gFont, &src, &dst);
-        x += (kCw - 1) * scale;
+// ---------------------------------------------------------------- fontes (sprite fonts do jogo original)
+struct SpriteFont {
+    SDL_Texture* tex = nullptr;
+    int cw = 0, ch = 0;
+    int widths[256];
+    int scale = 1;
+    void init(int cellW, int cellH, int sc) {
+        cw = cellW; ch = cellH; scale = sc;
+        for (int& w : widths) w = cellW;
     }
+    void set(const char* chars, int w) {
+        for (const char* p = chars; *p; ++p) widths[(unsigned char)*p] = w;
+    }
+};
+static SpriteFont gBattleFont, gDefaultFont, gSansFont, gDamageFont;
+
+static void setupFonts() {
+    gBattleFont.init(6, 6, 3);
+    gBattleFont.set("!\"#%-/0123456789<=>?ABCDEFGHIJKLNOPQRSTUVXYZ[\\]_", 5);
+    gBattleFont.set("\"()<>[]", 4);
+    gBattleFont.set(" -", 3);
+    gBattleFont.set("',.:;", 2);
+    gDamageFont.init(33, 32, 1);
+    gDamageFont.set("~", 29);
+    gDamageFont.set("\"/<>I^j{}", 25);
+    gDamageFont.set("(),1[]`", 21);
+    gDamageFont.set("!'.:;il|", 17);
+    gDefaultFont.init(10, 16, 2);
+    gDefaultFont.set("#%&MWmw~", 9);
+    gDefaultFont.set(" $*+-./0123456789=?@ABCDEFGHIJKLNOPQRSTUVXYZ\\^abcdefghijklnopqrstuvxyz", 8);
+    gDefaultFont.set("\"<>{}", 7);
+    gDefaultFont.set("!()[]_", 6);
+    gDefaultFont.set("`", 5);
+    gDefaultFont.set("',:;|", 4);
+    gSansFont.init(16, 16, 1);
+    gSansFont.set("W", 15);
+    gSansFont.set("@", 14);
+    gSansFont.set("%Q", 13);
+    gSansFont.set("MO", 12);
+    gSansFont.set("#&GNVX_", 11);
+    gSansFont.set(" $ACHJSTUYZmw", 10);
+    gSansFont.set("247?BDEKdxy~", 9);
+    gSansFont.set("*+/0135689FILR\\^abcefghknopqrtuvz", 8);
+    gSansFont.set("-=Pjs{}", 7);
+    gSansFont.set("()<>[]", 6);
+    gSansFont.set(";`", 5);
+    gSansFont.set("!',.:il|", 4);
+}
+
+// Desenha texto com a fonte; limit = quantas letras mostrar (-1 = todas).
+static void drawFont(const SpriteFont& f, const std::string& s, double x, double y, int scale = 0, Uint8 r = 255,
+                     Uint8 g = 255, Uint8 b = 255, int limit = -1) {
+    if (!f.tex) return;
+    if (scale <= 0) scale = f.scale;
+    SDL_SetTextureColorMod(f.tex, r, g, b);
+    double px = x, py = y;
+    int n = 0;
+    for (unsigned char c : s) {
+        if (limit >= 0 && n >= limit) break;
+        ++n;
+        if (c == '\n') { px = x; py += f.ch * scale; continue; }
+        int i = (c >= 32 && c < 128) ? c - 32 : 0;
+        SDL_Rect src{(i % 16) * f.cw, (i / 16) * f.ch, f.cw, f.ch};
+        SDL_Rect dst{(int)std::lround(px), (int)std::lround(py), f.cw * scale, f.ch * scale};
+        SDL_RenderCopy(gR, f.tex, &src, &dst);
+        px += f.widths[c] * scale;
+    }
+}
+
+// texto simples (diagnóstico, FPS): usa a fonte de batalha
+static void drawText(const std::string& s, int x, int y, int scale = 2, Uint8 r = 255, Uint8 g = 255, Uint8 b = 255) {
+    drawFont(gBattleFont, s, x, y, scale, r, g, b);
 }
 
 // ---------------------------------------------------------------- som
@@ -143,7 +201,11 @@ static Input readInput() {
 // ---------------------------------------------------------------- desenho
 struct Tex {
     SDL_Texture *heart = nullptr, *boneH = nullptr, *boneV = nullptr, *platform = nullptr,
-                *blaster = nullptr, *white = nullptr;
+                *blaster = nullptr, *white = nullptr, *target = nullptr, *hpLabel = nullptr, *krLabel = nullptr,
+                *hpBg = nullptr, *hpBar = nullptr, *krBar = nullptr;
+    SDL_Texture *btn[4] = {nullptr, nullptr, nullptr, nullptr}, *btnHi[4] = {nullptr, nullptr, nullptr, nullptr};
+    SDL_Texture *targetChoice[2] = {nullptr, nullptr}, *strike[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    SDL_Texture* shard[4] = {nullptr, nullptr, nullptr, nullptr};
     SDL_Texture* blasterFire[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
 } T;
 
@@ -185,12 +247,50 @@ static void drawThree(SDL_Texture* t, int tw, int th, bool vertical, int cap, do
     }
 }
 
-static void drawBattle(const Battle& b, double clock) {
+static void drawTex(SDL_Texture* t, double x, double y, double w, double h, double angle = 0) {
+    if (!t) return;
+    SDL_Rect dst{(int)std::lround(x), (int)std::lround(y), (int)std::lround(w), (int)std::lround(h)};
+    SDL_RenderCopyEx(gR, t, nullptr, &dst, angle, nullptr, SDL_FLIP_NONE);
+}
+
+static void texSize(SDL_Texture* t, int& w, int& h) {
+    w = h = 0;
+    if (t) SDL_QueryTexture(t, nullptr, nullptr, &w, &h);
+}
+
+// Inimigo: figura genérica (retângulos) na posição e com o movimento de espera do inimigo original.
+static void drawEnemy(const Game& g, int sx, int sy) {
+    const Battle& b = g.battle;
+    const double t = std::fmod(g.sansT, 1.2);
+    double bodyDx = 0, bodyDy = 0, headDy = 0;
+    if (b.sans.animation == "Idle" || b.sans.animation.empty()) {
+        bodyDx = std::sin(2 * 3.14159265 * t / 1.2);
+        bodyDy = std::sin(4 * 3.14159265 * t / 1.2);
+        headDy = -std::sin(4 * 3.14159265 * t / 1.2) * 0.4;
+    }
+    const double cx = b.sans.x + sx;
+    const double feet = g.sansLegsY + sy;
+    fillRect(cx - 40, feet - 46, 80, 46, 70, 70, 90);                         // pernas
+    fillRect(cx - 54 + bodyDx, feet - 96 + bodyDy, 108, 50, 235, 235, 245);   // tronco
+    fillRect(cx - 32 + bodyDx, feet - 156 + bodyDy + headDy, 64, 60, 245, 245, 250);  // cabeça
+    fillRect(cx - 18 + bodyDx, feet - 136 + bodyDy + headDy, 10, 10, 0, 0, 0);
+    fillRect(cx + 8 + bodyDx, feet - 136 + bodyDy + headDy, 10, 10, 0, 0, 0);
+    if (b.sans.sweat > 0) fillRect(cx - 32 + bodyDx, feet - 170 + bodyDy, 64, 14, 120, 200, 255);
+}
+
+static void drawBattle(const Game& g, double clock) {
+    const Battle& b = g.battle;
     const int sx = static_cast<int>(b.shakeX), sy = static_cast<int>(b.shakeY);
-    SDL_Rect vp{sx, sy, 640, 480};
-    (void)vp;
 
     if (!b.blackScreen) {
+        drawEnemy(g, sx, sy);
+        if (g.speechVisible) {
+            double bx = b.sans.x + 64, by = g.sansLegsY - 128;
+            fillRect(bx, by, 237, 104, 255, 255, 255);
+            fillRect(bx + 5, by + 5, 227, 94, 255, 255, 255);
+            fillRect(bx + 2, by + 2, 233, 100, 255, 255, 255);
+            drawFont(gSansFont, g.speech.full, bx + 32, by + 16, 1, 0, 0, 0, (int)g.speech.shown);
+        }
         // zona de combate: borda branca de 5 px com o interior preto
         if (b.zoneVisible) {
             fillRect(b.zone.l + sx, b.zone.t + sy, b.zone.w(), b.zone.h(), 255, 255, 255);
@@ -200,22 +300,61 @@ static void drawBattle(const Battle& b, double clock) {
             if (static_cast<int>(clock * 10) % 2 == 0) continue;
             fillRect(w.area.l + sx, w.area.t + sy, w.area.w(), w.area.h(), 255, 0, 0, 90);
         }
-        for (const Platform& p : b.platforms) {
-            drawThree(T.platform, 16, 7, false, 3, p.x + sx, p.y + sy, p.w, 7, 0, 255, 0);
-        }
+        for (const Platform& p : b.platforms) drawThree(T.platform, 16, 7, false, 3, p.x + sx, p.y + sy, p.w, 7, 0, 255, 0);
         for (const Bone& bn : b.bones) {
-            Uint8 r, g, bl;
-            colorFor(bn.color, r, g, bl);
-            if (bn.vertical) drawThree(T.boneV, 10, 24, true, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, g, bl);
-            else drawThree(T.boneH, 24, 10, false, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, g, bl);
+            Uint8 r, gg, bl;
+            colorFor(bn.color, r, gg, bl);
+            if (bn.vertical) drawThree(T.boneV, 10, 24, true, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
+            else drawThree(T.boneH, 24, 10, false, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
         }
         for (const Stab& s : b.stabs) fillRect(s.x + sx, s.y + sy, s.w, s.h, 255, 255, 255);
+
+        // alvo de ataque, barra e golpe
+        if (g.targetVisible && T.target) {
+            double w = std::max(0.0, g.targetW);
+            SDL_SetTextureAlphaMod(T.target, (Uint8)(std::max(0.0, std::min(100.0, g.targetOpacity)) * 2.55));
+            drawTex(T.target, 320 - w / 2, 320 - 117 / 2.0, w, 117);
+        }
+        if (g.barVisible) {
+            int f = ((int)(clock * 8)) % 2;
+            if (T.targetChoice[f]) drawTex(T.targetChoice[f], g.barX - 7, 320 - 64, 14, 128);
+        }
+        if (g.strikeVisible) {
+            int f = std::min(5, (int)(g.strikeTime * 10));
+            int w, h;
+            texSize(T.strike[f], w, h);
+            if (T.strike[f]) drawTex(T.strike[f], b.sans.x - w * 1.5 / 2, g.sansLegsY - 96 - h * 1.5 / 2, w * 1.5, h * 1.5);
+        }
+        if (g.missVisible) {
+            if (g.missGray) SDL_SetTextureColorMod(gDamageFont.tex, 191, 191, 191);
+            drawFont(gDamageFont, g.missText, g.missX, g.missY, 1, g.missGray ? 191 : 255, g.missGray ? 191 : 255, g.missGray ? 191 : 255);
+        }
+
+        // texto do quadro
+        if (g.infoVisible) drawFont(gDefaultFont, g.info.full, 48, 272, 2, 255, 255, 255, (int)g.info.shown);
+
+        // listas do menu
+        if (g.state == Game::ST_LIST) {
+            for (const MenuItem& it : g.items) {
+                if (g.items.size() > 4 && it.arg / 4 != g.itemPage && it.action == Game::A_USE_ITEM) continue;
+                drawFont(gDefaultFont, it.text, it.x + 32, it.y, 2);
+            }
+            if (g.showPageLabel) drawFont(gDefaultFont, "PAGE " + std::to_string(g.itemPage + 1), 384, 336, 2);
+        }
+    }
+
+    // botões
+    if (g.buttonsVisible && !b.blackScreen) {
+        static const double bx[4] = {32, 184, 344, 496};
+        for (int i = 0; i < 4; ++i) {
+            SDL_Texture* t = (g.buttonSel == i && g.state == Game::ST_MENU) ? T.btnHi[i] : T.btn[i];
+            drawTex(t, bx[i], 432, 110, 42);
+        }
     }
 
     // blasters e feixes
     for (const Blaster& bl : b.blasters) {
         if (bl.beamVisible && bl.opacity > 0) {
-            // feixe: um único retângulo girado (uma chamada de desenho só)
             const double sc = bl.h / 44.0 / 2.0;
             const double ang = bl.ang * 3.14159265358979 / 180.0;
             const double ox = bl.x + std::cos(ang) * 70.0 * sc, oy = bl.y + std::sin(ang) * 70.0 * sc;
@@ -243,38 +382,42 @@ static void drawBattle(const Battle& b, double clock) {
     }
 
     // coração
-    if (b.heartVisible && b.heartMode != HEART_DEAD) {
-        SDL_Texture* h = T.heart;
-        if (h) {
-            if (b.heartMode == HEART_BLUE) SDL_SetTextureColorMod(h, 0, 60, 255);
-            else SDL_SetTextureColorMod(h, 255, 0, 0);
-            SDL_Rect dst{static_cast<int>(std::lround(b.heartX)) - 8 + sx, static_cast<int>(std::lround(b.heartY)) - 8 + sy, 16, 16};
-            SDL_RenderCopyEx(gR, h, nullptr, &dst, b.heartAngle, nullptr, SDL_FLIP_NONE);
+    if (g.state != Game::ST_DEAD && b.heartVisible && b.heartMode != HEART_DEAD && T.heart) {
+        if (b.heartMode == HEART_BLUE) SDL_SetTextureColorMod(T.heart, 0, 60, 255);
+        else SDL_SetTextureColorMod(T.heart, 255, 0, 0);
+        drawTex(T.heart, std::lround(b.heartX) - 8 + sx, std::lround(b.heartY) - 8 + sy, 16, 16, b.heartAngle);
+    }
+    if (g.state == Game::ST_DEAD) {
+        if (g.deathStage < 2 && T.heart) {
+            SDL_SetTextureColorMod(T.heart, 255, 0, 0);
+            drawTex(T.heart, std::lround(b.heartX) - 8, std::lround(b.heartY) - 8, 16, 16, 90);
         }
+        for (const auto& s : g.shards) {
+            int f = ((int)(g.sansT * 15)) % 4;
+            if (T.shard[f]) { SDL_SetTextureColorMod(T.shard[f], 255, 0, 0); drawTex(T.shard[f], s.x - 4, s.y - 4, 8, 8); }
+        }
+        return;
     }
 
-    // HP e KR
-    const int barX = 250, barY = 410;
-    drawText("HP", barX - 50, barY - 4, 2);
-    fillRect(barX, barY, b.maxHp * 1.2, 20, 191, 0, 0);
-    fillRect(barX, barY, std::max(0.0, b.hp - b.kr) * 1.2, 20, 255, 255, 0);
-    fillRect(barX + std::max(0.0, b.hp - b.kr) * 1.2, barY, std::max(0.0, b.kr) * 1.2, 20, 255, 0, 255);
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "KR %d / %d", static_cast<int>(std::ceil(std::max(0.0, b.hp))), static_cast<int>(b.maxHp));
-    drawText(buf, barX + static_cast<int>(b.maxHp * 1.2) + 12, barY - 4, 2);
-
+    // HP e KR (mesmo layout do original)
+    if (!b.blackScreen) {
+        drawFont(gBattleFont, "CHARA   LV 19", 32, 402, 3);
+        drawTex(T.hpLabel, 224, 416 - 10, 23, 10);
+        const double w = std::floor(b.maxHp * 1.2);
+        fillRect(256, 400, w, 21, 191, 0, 0);
+        const double cur = std::max(0.0, b.hp);
+        fillRect(256, 400, std::floor(w * cur / b.maxHp), 21, 255, 255, 0);
+        if (b.kr > 0) fillRect(256 + std::floor(w * (cur - b.kr) / b.maxHp), 400, std::ceil(w * b.kr / b.maxHp), 21, 255, 0, 255);
+        drawTex(T.krLabel, 400 - 23, 416 - 10, 23, 10);
+        char buf[32];
+        std::snprintf(buf, sizeof buf, "%02d / %d", (int)std::ceil(cur), (int)b.maxHp);
+        const bool kr = b.kr > 0;
+        drawFont(gBattleFont, buf, 416, 400, 3, 255, kr ? 0 : 255, 255 * (kr ? 1 : 1));
+    }
     if (!b.panicMessage.empty()) drawText(b.panicMessage, 8, 8, 2, 255, 80, 80);
 }
 
 // ---------------------------------------------------------------- programa
-static const char* kAttacks[] = {
-    "sans_bluebone", "sans_bonegap1", "sans_bonegap1fast", "sans_bonegap2", "sans_boneslideh", "sans_boneslidev",
-    "sans_bonestab1", "sans_bonestab2", "sans_bonestab3", "sans_final", "sans_multi1", "sans_multi2",
-    "sans_multi3", "sans_platformblaster", "sans_platformblasterfast", "sans_platforms1", "sans_platforms2",
-    "sans_platforms3", "sans_platforms4", "sans_platforms4hard", "sans_randomblaster1", "sans_randomblaster2",
-    "sans_spare"};
-static const int kAttackCount = sizeof(kAttacks) / sizeof(kAttacks[0]);
-
 static void drawFrameOutline() {
     // contorno branco fino em volta da área do jogo (640x480)
     SDL_SetRenderDrawBlendMode(gR, SDL_BLENDMODE_NONE);
@@ -282,6 +425,30 @@ static void drawFrameOutline() {
     SDL_Rect a{0, 0, 640, 480}, b{1, 1, 638, 478};
     SDL_RenderDrawRect(gR, &a);
     SDL_RenderDrawRect(gR, &b);
+}
+
+static Mix_Music* gMusic = nullptr;
+static bool gMusicPaused = false;
+
+static void handleSounds(Game& g) {
+    for (const SoundEvent& s : g.sounds) {
+        if (s.name == "__stop_all") {
+            Mix_HaltChannel(-1);
+            Mix_HaltMusic();
+            gMusicPaused = false;
+        } else if (s.name == "__music_pause") {
+            if (Mix_PlayingMusic()) Mix_PauseMusic();
+            gMusicPaused = true;
+        } else if (s.name == "__music_resume") {
+            if (gMusicPaused) { Mix_ResumeMusic(); gMusicPaused = false; }
+        } else if (s.music) {
+            if (!gMusic) gMusic = Mix_LoadMUS(path("music/mus_zz_megalovania.ogg").c_str());
+            if (gMusic && !Mix_PlayingMusic()) Mix_PlayMusic(gMusic, -1);
+        } else {
+            playSound(s.name);
+        }
+    }
+    g.sounds.clear();
 }
 
 int main(int, char**) {
@@ -302,13 +469,28 @@ int main(int, char**) {
     Mix_AllocateChannels(32);
 
     findRoot();
-    gFont = IMG_LoadTexture_RW(gR, SDL_RWFromConstMem(kFontPng, static_cast<int>(kFontPngSize)), 1);
+    setupFonts();
+    gBattleFont.tex = loadTex("img/BattleFont.png");
+    gDefaultFont.tex = loadTex("img/DefaultFont.png");
+    gSansFont.tex = loadTex("img/SansFont.png");
+    gDamageFont.tex = loadTex("img/DamageFont.png");
     T.heart = loadTex("img/heart.png");
     T.boneH = loadTex("img/boneh.png");
     T.boneV = loadTex("img/bonev.png");
     T.platform = loadTex("img/platform.png");
     T.blaster = loadTex("img/blaster.png");
     for (int i = 0; i < 5; ++i) T.blasterFire[i] = loadTex("img/blaster_fire" + std::to_string(i) + ".png");
+    T.target = loadTex("img/target.png");
+    T.hpLabel = loadTex("img/hp.png");
+    T.krLabel = loadTex("img/kr.png");
+    static const char* kBtn[4] = {"fight", "act", "item", "mercy"};
+    for (int i = 0; i < 4; ++i) {
+        T.btn[i] = loadTex(std::string("img/btn_") + kBtn[i] + ".png");
+        T.btnHi[i] = loadTex(std::string("img/btn_") + kBtn[i] + "_hi.png");
+    }
+    for (int i = 0; i < 2; ++i) T.targetChoice[i] = loadTex("img/targetchoice" + std::to_string(i) + ".png");
+    for (int i = 0; i < 6; ++i) T.strike[i] = loadTex("img/strike" + std::to_string(i) + ".png");
+    for (int i = 0; i < 4; ++i) T.shard[i] = loadTex("img/shard" + std::to_string(i) + ".png");
     {
         SDL_Surface* ws = SDL_CreateRGBSurfaceWithFormat(0, 1, 1, 32, SDL_PIXELFORMAT_RGBA32);
         if (ws) {
@@ -321,15 +503,14 @@ int main(int, char**) {
     loadSounds();
     openPads();
 
-    Battle battle;
-    enum { MENU, FIGHT } mode = MENU;
-    int sel = 0;
-    Input prev;
-    double clock = 0, hold = 0;
+    auto loader = [](const std::string& n) { return readFile(path("attacks/" + n + ".csv")); };
+    Game* game = new Game(loader);
+    double clock = 0;
     Uint32 last = SDL_GetTicks();
     bool quit = false;
     int fpsFrames = 0, fpsShown = 0;
     double fpsClock = 0;
+    double footerT = 6;  // diagnóstico some depois de alguns segundos
 
     while (!quit) {
         SDL_Event e;
@@ -341,64 +522,27 @@ int main(int, char**) {
         double dt = std::min(0.05, (now - last) / 1000.0);
         last = now;
         clock += dt;
+        footerT -= dt;
 
         Input in = readInput();
-        const bool start = anyButton(SDL_CONTROLLER_BUTTON_START);
+        if (anyButton(SDL_CONTROLLER_BUTTON_START)) quit = true;  // botão + sai
+
+        game->update(dt, in);
+        handleSounds(*game);
 
         SDL_SetRenderDrawBlendMode(gR, SDL_BLENDMODE_NONE);
         SDL_SetRenderDrawColor(gR, 0, 0, 0, 255);
         SDL_RenderClear(gR);
+        drawBattle(*game, clock);
 
-        if (mode == MENU) {
-            drawText("BAD TIME SIMULATOR", 150, 20, 3);
-            drawText("WII U EDITION (TESTE)", 190, 62, 2, 200, 200, 200);
-            const int perCol = 12;
-            for (int i = 0; i < kAttackCount; ++i) {
-                int col = i / perCol, row = i % perCol;
-                bool on = (i == sel);
-                drawText(std::string(on ? "* " : "  ") + (kAttacks[i] + 5), 40 + col * 300, 120 + row * 26, 2,
-                         on ? 255 : 200, on ? 255 : 200, on ? 0 : 200);
-            }
-            drawText("D-PAD: ESCOLHER   A: LUTAR", 110, 440, 2, 160, 160, 160);
-            drawText(gRootInfo + "  IMG " + std::to_string(gTexOk) + "/" + std::to_string(gTexOk + gTexFail) +
-                     "  SOM " + std::to_string(gSounds.size()), 8, 460, 1,
-                     gRootInfo.rfind("ARQUIVOS", 0) == 0 ? 120 : 255, gRootInfo.rfind("ARQUIVOS", 0) == 0 ? 255 : 80, 80);
-
-            if (in.down && !prev.down) sel = (sel + 1) % kAttackCount;
-            if (in.up && !prev.up) sel = (sel + kAttackCount - 1) % kAttackCount;
-            if (in.right && !prev.right) sel = std::min(kAttackCount - 1, sel + perCol);
-            if (in.left && !prev.left) sel = std::max(0, sel - perCol);
-            if (in.confirm && !prev.confirm) {
-                std::string csv = readFile(path(std::string("attacks/") + kAttacks[sel] + ".csv"));
-                battle = Battle();
-                battle.heartVisible = true;
-                battle.heartX = 320;
-                battle.heartY = 321;
-                battle.startAttack(csv);
-                mode = FIGHT;
-                hold = 0;
-            }
-        } else {
-            battle.update(dt, in);
-            for (const SoundEvent& s : battle.sounds) {
-                if (s.name == "__stop_all") Mix_HaltChannel(-1);
-                else if (!s.music) playSound(s.name);
-            }
-            battle.sounds.clear();
-            drawBattle(battle, clock);
-
-            if (battle.dead) {
-                drawText("VOCE MORREU - APERTE A", 120, 200, 2, 255, 80, 80);
-                if (in.confirm && !prev.confirm && battle.deathTimer > 0.5) mode = MENU;
-            } else if (battle.attackFinished()) {
-                hold += dt;
-                if (hold > 0.8) mode = MENU;
-            }
-            if (start) {   // botão + sai da luta
-                Mix_HaltChannel(-1);
-                mode = MENU;
-            }
+        if (game->finished) {  // venceu ou perdeu: recomeça a luta
+            Mix_HaltChannel(-1);
+            Mix_HaltMusic();
+            gMusicPaused = false;
+            delete game;
+            game = new Game(loader);
         }
+
         ++fpsFrames;
         fpsClock += dt;
         if (fpsClock >= 1.0) {
@@ -406,13 +550,18 @@ int main(int, char**) {
             fpsFrames = 0;
             fpsClock = 0;
         }
-        drawText("FPS " + std::to_string(fpsShown), 540, 8, 1, 120, 255, 120);
+        if (footerT > 0 || gTexFail > 0) {
+            drawText(gRootInfo + "  IMG " + std::to_string(gTexOk) + "/" + std::to_string(gTexOk + gTexFail) +
+                     "  SOM " + std::to_string(gSounds.size()) + "  FPS " + std::to_string(fpsShown), 8, 462, 1,
+                     gRootInfo.rfind("ARQUIVOS", 0) == 0 ? 120 : 255, gRootInfo.rfind("ARQUIVOS", 0) == 0 ? 255 : 80, 80);
+        }
         drawFrameOutline();
-        prev = in;
         SDL_RenderPresent(gR);
     }
 
+    delete game;
     for (auto& kv : gSounds) Mix_FreeChunk(kv.second);
+    if (gMusic) Mix_FreeMusic(gMusic);
     Mix_CloseAudio();
     SDL_DestroyRenderer(gR);
     SDL_DestroyWindow(win);

@@ -80,7 +80,7 @@ struct Blaster {
 };
 
 struct SansState {       // só para o desenho; a luta não depende disso
-    std::string animation, body, torso, head;
+    std::string animation, body, torso = "Default", head = "Default";
     int sweat = 0;
     double x = 320;
     bool repeat = false;
@@ -124,6 +124,12 @@ public:
     std::vector<Platform> platforms;
     std::vector<Blaster> blasters;
     SansState sans;
+    // Fala do Sans (função SansText): pausa a timeline até o jogador confirmar.
+    bool speechActive = false;
+    std::string speechText, speechEnd;
+    void endSpeech();
+    void setZoneTarget(double l, double t, double r, double b);
+    bool zoneAtTarget() const;
     std::string panicMessage;
     double panicTimeout = 0;
 

@@ -200,15 +200,22 @@ void Battle::callFunction(const std::string& name, const Args& a) {
     }
 
     // --- Sans (só estado de desenho) ---
-    if (name == "SansAnimation") { sans.animation = argAt(a, 0); return; }
-    if (name == "SansBody") { sans.body = argAt(a, 0); return; }
-    if (name == "SansTorso") { sans.torso = argAt(a, 0); return; }
+    if (name == "SansAnimation") { sans.animation = argAt(a, 0); sans.body.clear(); return; }
+    if (name == "SansBody") { sans.animation.clear(); sans.body = argAt(a, 0); return; }
+    if (name == "SansTorso") { sans.torso = argAt(a, 0); sans.body.clear(); return; }
     if (name == "SansHead") { sans.head = argAt(a, 0); return; }
     if (name == "SansSweat") { sans.sweat = intAt(a, 0); return; }
     if (name == "SansX") { sans.x = numAt(a, 0); return; }
     if (name == "SansRepeat") { sans.repeat = true; return; }
     if (name == "SansEndRepeat") { sans.repeat = false; return; }
-    if (name == "SansText") { sans.text = argAt(a, 0); return; }
+    if (name == "SansText") {
+        speechText = argAt(a, 0);
+        speechEnd = argAt(a, 1);
+        speechActive = true;
+        timeline.pause();
+        return;
+    }
+    if (name == "SansShake") { shake(intAt(a, 0)); return; }
 
     // Função desconhecida: o Construct ignora em silêncio.
 }
@@ -380,6 +387,24 @@ void Battle::fnSansSlam(const Args& a) {
     dirVec(di, dx, dy);
     heartVX = dx * maxFallSpeed_;
     heartVY = dy * maxFallSpeed_;
+}
+
+void Battle::endSpeech() {
+    speechActive = false;
+    if (speechEnd.empty()) timeline.resume();
+}
+
+void Battle::setZoneTarget(double l, double t, double r, double b) {
+    zoneTargetL_ = l;
+    zoneTargetT_ = t;
+    zoneTargetR_ = r;
+    zoneTargetB_ = b;
+    endResize_.clear();
+    zoneVisible = true;
+}
+
+bool Battle::zoneAtTarget() const {
+    return zone.l == zoneTargetL_ && zone.t == zoneTargetT_ && zone.r == zoneTargetR_ && zone.b == zoneTargetB_;
 }
 
 void Battle::fnCombatZoneResize(const Args& a) {

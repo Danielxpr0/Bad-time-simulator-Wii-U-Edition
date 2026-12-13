@@ -25,7 +25,7 @@ PKGCONF      := PKG_CONFIG_LIBDIR=$(subst $(space),:,$(strip $(PKGPATH))) pkg-co
 SDL_CFLAGS   := $(shell $(PKGCONF) --cflags sdl2 SDL2_image SDL2_mixer)
 SDL_LIBS     := $(shell $(PKGCONF) --static --libs sdl2 SDL2_image SDL2_mixer)
 
-SRCS := src/main.cpp src/core/battle.cpp src/core/timeline.cpp
+SRCS := src/main.cpp src/core/battle.cpp src/core/timeline.cpp src/core/game.cpp
 OBJS := $(patsubst src/%.cpp,$(BUILD)/%.o,$(SRCS))
 
 CXXFLAGS := -g -O2 -Wall -std=gnu++17 -ffunction-sections $(MACHDEP) -D__WIIU__ -D__WUT__ \

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../src/core/battle.hpp"
+#include "../src/core/game.hpp"
 
 using namespace bts;
 
@@ -185,6 +186,40 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 300; ++i) r.update(1.0 / 60.0, left);
         std::printf("  coração vermelho parou em x=%.2f (parede em 146 = 133+5+8, passo de 1 px)\n", r.heartX);
         CHECK(r.heartX >= 145.9 && r.heartX <= 147.0, "borda esquerda segura o coração");
+    }
+
+
+    // Jogo completo: menu, ataques em sequência até a vitória
+    {
+        std::printf("[jogo completo]\n");
+        Game g([&](const std::string& n) { return readFile(dir + "/" + n + ".csv"); });
+        g.battle.maxHp = g.battle.hp = 100000;  // só testa o fluxo, não a esquiva
+        Input in;
+        int fights = 0, guard = 0;
+        bool sawMenu = false;
+        while (!g.finished && guard++ < 2000000) {
+            Input k;
+            if (g.state == Game::ST_ATTACK) {
+                k.confirm = (guard / 7) % 2 == 0;  // avança as falas do Sans
+            } else if (g.state == Game::ST_MENU) {
+                sawMenu = true;
+                k.confirm = (guard % 4) == 0;  // FIGHT
+            } else if (g.state == Game::ST_LIST) {
+                k.confirm = (guard % 4) == 0;
+            } else if (g.state == Game::ST_INFO || g.state == Game::ST_WIN) {
+                k.confirm = (guard % 6) == 0;
+            } else if (g.state == Game::ST_TARGET) {
+                k.confirm = (guard % 2) == 0;
+            }
+            int before = g.hitAttempts;
+            g.update(1.0 / 60.0, k);
+            if (g.hitAttempts != before) ++fights;
+            g.sounds.clear();
+        }
+        std::printf("  terminou=%d  golpes=%d  hitAttempts=%d\n", g.finished, fights, g.hitAttempts);
+        CHECK(sawMenu, "o menu de batalha precisa aparecer");
+        CHECK(g.finished, "o jogo precisa chegar ao fim");
+        CHECK(g.hitAttempts > 22, "precisa passar por 23 golpes ate o ataque final");
     }
 
     std::printf("\n%s (%d falha%s)\n", failures ? "COM FALHAS" : "TUDO OK", failures, failures == 1 ? "" : "s");

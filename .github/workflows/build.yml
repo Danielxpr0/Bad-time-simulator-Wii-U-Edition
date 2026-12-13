@@ -38,7 +38,7 @@ jobs:
 
       - name: Testar o nucleo da luta (sem tela)
         run: |
-          g++ -std=c++17 -O1 -o headless src/core/timeline.cpp src/core/battle.cpp tests/headless.cpp
+          g++ -std=c++17 -O1 -o headless src/core/timeline.cpp src/core/battle.cpp src/core/game.cpp tests/headless.cpp
           ./headless romfs/attacks
 
       - name: Compilar para Wii U
