@@ -82,6 +82,7 @@ public:
     // --- Sans (só desenho) ---
     double sansT = 0;            // relógio das animações
     double sansLegsY = 235;      // Y dos pés
+    std::string currentAttack;   // nome do ataque em andamento
     int hitAttempts = 0;
     int nextAttack = 0;
 

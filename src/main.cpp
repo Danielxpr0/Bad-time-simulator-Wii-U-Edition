@@ -203,6 +203,7 @@ struct Tex {
     SDL_Texture *heart = nullptr, *boneH = nullptr, *boneV = nullptr, *platform = nullptr,
                 *blaster = nullptr, *white = nullptr, *target = nullptr, *hpLabel = nullptr, *krLabel = nullptr,
                 *hpBg = nullptr, *hpBar = nullptr, *krBar = nullptr;
+    SDL_Texture *stabH = nullptr, *stabV = nullptr, *stabWarn = nullptr;
     SDL_Texture *btn[4] = {nullptr, nullptr, nullptr, nullptr}, *btnHi[4] = {nullptr, nullptr, nullptr, nullptr};
     SDL_Texture *targetChoice[2] = {nullptr, nullptr}, *strike[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     SDL_Texture* shard[4] = {nullptr, nullptr, nullptr, nullptr};
@@ -296,18 +297,43 @@ static void drawBattle(const Game& g, double clock) {
             fillRect(b.zone.l + sx, b.zone.t + sy, b.zone.w(), b.zone.h(), 255, 255, 255);
             fillRect(b.zone.l + 5 + sx, b.zone.t + 5 + sy, b.zone.w() - 10, b.zone.h() - 10, 0, 0, 0);
         }
+        // Tudo que é ataque (ossos, plataformas, avisos, espetos) é cortado na área da caixa.
+        // Única exceção: o ataque "boneslidev", cujos ossos passam por fora normalmente.
+        const bool clip = g.state == Game::ST_ATTACK && g.currentAttack != "sans_boneslidev" && b.zoneVisible;
+        if (clip) {
+            SDL_Rect cr{(int)std::lround(b.zone.l + 5 + sx), (int)std::lround(b.zone.t + 5 + sy),
+                        (int)std::lround(b.zone.w() - 10), (int)std::lround(b.zone.h() - 10)};
+            SDL_RenderSetClipRect(gR, &cr);
+        }
         for (const StabWarn& w : b.warns) {
             if (static_cast<int>(clock * 10) % 2 == 0) continue;
-            fillRect(w.area.l + sx, w.area.t + sy, w.area.w(), w.area.h(), 255, 0, 0, 90);
+            if (T.stabWarn) {
+                SDL_SetTextureAlphaMod(T.stabWarn, 120);
+                SDL_SetTextureColorMod(T.stabWarn, 255, 255, 255);
+                for (double yy = w.area.t; yy < w.area.b; yy += 16)
+                    for (double xx = w.area.l; xx < w.area.r; xx += 16) {
+                        SDL_Rect s{0, 0, (int)std::min(16.0, w.area.r - xx), (int)std::min(16.0, w.area.b - yy)};
+                        SDL_Rect d{(int)xx + sx, (int)yy + sy, s.w, s.h};
+                        SDL_RenderCopy(gR, T.stabWarn, &s, &d);
+                    }
+            } else {
+                fillRect(w.area.l + sx, w.area.t + sy, w.area.w(), w.area.h(), 255, 0, 0, 90);
+            }
         }
         for (const Platform& p : b.platforms) drawThree(T.platform, 16, 7, false, 3, p.x + sx, p.y + sy, p.w, 7, 0, 255, 0);
         for (const Bone& bn : b.bones) {
             Uint8 r, gg, bl;
             colorFor(bn.color, r, gg, bl);
+            const bool vclip = g.currentAttack == "sans_boneslidev";
+            if (vclip) SDL_RenderSetClipRect(gR, nullptr);
             if (bn.vertical) drawThree(T.boneV, 10, 24, true, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
             else drawThree(T.boneH, 24, 10, false, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
         }
-        for (const Stab& s : b.stabs) fillRect(s.x + sx, s.y + sy, s.w, s.h, 255, 255, 255);
+        for (const Stab& s : b.stabs) {
+            if (s.vertical) drawThree(T.stabV, 12, 24, true, 8, s.x + sx, s.y + sy, s.w, s.h, 255, 255, 255);
+            else drawThree(T.stabH, 24, 12, false, 8, s.x + sx, s.y + sy, s.w, s.h, 255, 255, 255);
+        }
+        SDL_RenderSetClipRect(gR, nullptr);
 
         // alvo de ataque, barra e golpe
         if (g.targetVisible && T.target) {
@@ -480,6 +506,9 @@ int main(int, char**) {
     T.platform = loadTex("img/platform.png");
     T.blaster = loadTex("img/blaster.png");
     for (int i = 0; i < 5; ++i) T.blasterFire[i] = loadTex("img/blaster_fire" + std::to_string(i) + ".png");
+    T.stabH = loadTex("img/stabh.png");
+    T.stabV = loadTex("img/stabv.png");
+    T.stabWarn = loadTex("img/stabwarn.png");
     T.target = loadTex("img/target.png");
     T.hpLabel = loadTex("img/hp.png");
     T.krLabel = loadTex("img/kr.png");

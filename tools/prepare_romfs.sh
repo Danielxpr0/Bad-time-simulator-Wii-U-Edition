@@ -16,6 +16,9 @@ cp "$SRC/Animations/GasterBlaster/Default/000.png" romfs/img/blaster.png
 for i in 0 1 2 3 4; do
   cp "$SRC/Animations/GasterBlaster/Fire/00$i.png" "romfs/img/blaster_fire$i.png"
 done
+cp "$SRC/Textures/BoneStabH.png" romfs/img/stabh.png
+cp "$SRC/Textures/BoneStabV.png" romfs/img/stabv.png
+cp "$SRC/Textures/BoneStabWarn.png" romfs/img/stabwarn.png
 mkdir -p romfs/music
 cp "$SRC/Files/mus_zz_megalovania.ogg" romfs/music/ 2>/dev/null || true
 for f in BattleFont DefaultFont SansFont DamageFont; do cp "$SRC/Textures/$f.png" "romfs/img/$f.png"; done

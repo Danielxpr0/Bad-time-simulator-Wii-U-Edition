@@ -106,6 +106,7 @@ void Game::startAttackNow() {
     missVisible = false;
     strikeVisible = false;
     std::string name = pickAttack();
+    currentAttack = name;
     battle.sans.animation.clear();
     battle.heartVisible = true;
     battle.startAttack(loader_(name));
