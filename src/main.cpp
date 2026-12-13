@@ -271,12 +271,38 @@ static void drawEnemy(const Game& g, int sx, int sy) {
     }
     const double cx = b.sans.x + sx;
     const double feet = g.sansLegsY + sy;
-    fillRect(cx - 40, feet - 46, 80, 46, 70, 70, 90);                         // pernas
-    fillRect(cx - 54 + bodyDx, feet - 96 + bodyDy, 108, 50, 235, 235, 245);   // tronco
-    fillRect(cx - 32 + bodyDx, feet - 156 + bodyDy + headDy, 64, 60, 245, 245, 250);  // cabeça
-    fillRect(cx - 18 + bodyDx, feet - 136 + bodyDy + headDy, 10, 10, 0, 0, 0);
-    fillRect(cx + 8 + bodyDx, feet - 136 + bodyDy + headDy, 10, 10, 0, 0, 0);
-    if (b.sans.sweat > 0) fillRect(cx - 32 + bodyDx, feet - 170 + bodyDy, 64, 14, 120, 200, 255);
+    const double bx = cx + bodyDx, by = feet + bodyDy;
+    auto R = [&](double x, double y, double w, double h, Uint8 r, Uint8 gg, Uint8 bb) { fillRect(x, y, w, h, r, gg, bb); };
+    const Uint8 bone = 235;
+    // pernas e pés (ossos finos com botas escuras)
+    R(cx - 26, feet - 40, 10, 30, bone, bone, bone);
+    R(cx + 16, feet - 40, 10, 30, bone, bone, bone);
+    R(cx - 34, feet - 12, 26, 12, 40, 40, 60);
+    R(cx + 8, feet - 12, 26, 12, 40, 40, 60);
+    // pelve
+    R(cx - 22, feet - 52, 44, 14, bone, bone, bone);
+    // caixa torácica com costelas
+    R(bx - 30, by - 100, 60, 46, 25, 25, 40);
+    for (int i = 0; i < 4; ++i) R(bx - 26, by - 94 + i * 10, 52, 4, bone, bone, bone);
+    R(bx - 3, by - 100, 6, 46, bone, bone, bone);
+    // ombros e braços de osso
+    R(bx - 50, by - 98, 20, 8, bone, bone, bone);
+    R(bx + 30, by - 98, 20, 8, bone, bone, bone);
+    R(bx - 50, by - 98, 8, 40, bone, bone, bone);
+    R(bx + 42, by - 98, 8, 40, bone, bone, bone);
+    R(bx - 54, by - 62, 16, 10, bone, bone, bone);
+    R(bx + 38, by - 62, 16, 10, bone, bone, bone);
+    // crânio redondo com órbitas e mandíbula
+    const double hx = bx, hy = by - 160 + headDy;
+    R(hx - 28, hy + 6, 56, 44, bone, bone, bone);
+    R(hx - 20, hy, 40, 8, bone, bone, bone);
+    R(hx - 22, hy + 44, 44, 14, bone, bone, bone);
+    const bool tired = b.sans.head == "Tired2";
+    R(hx - 20, hy + 18, 14, tired ? 6 : 14, 0, 0, 0);
+    R(hx + 6, hy + 18, 14, tired ? 6 : 14, 0, 0, 0);
+    R(hx - 3, hy + 36, 6, 6, 0, 0, 0);
+    for (int i = -2; i <= 2; ++i) R(hx + i * 8 - 1, hy + 48, 2, 10, 0, 0, 0);
+    if (b.sans.sweat > 0) R(hx + 24, hy + 8, 6, 12, 120, 200, 255);
 }
 
 static void drawBattle(const Game& g, double clock) {
