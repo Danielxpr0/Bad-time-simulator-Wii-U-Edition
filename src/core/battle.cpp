@@ -105,6 +105,7 @@ void Battle::resetVars() {
 void Battle::startAttack(const std::string& csvText) {
     heartEnabled = true;
     heartVX = heartVY = 0;
+    platforms.clear();
     resetVars();
     attackActive_ = true;
     attackFinished_ = false;
@@ -112,6 +113,7 @@ void Battle::startAttack(const std::string& csvText) {
 }
 
 void Battle::fnEndAttack() {
+    platforms.clear();   // plataformas somem na hora quando a rodada acaba
     bones.clear();
     stabs.clear();
     warns.clear();

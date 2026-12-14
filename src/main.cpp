@@ -346,12 +346,16 @@ static void drawBattle(const Game& g, double clock) {
                 fillRect(w.area.l + sx, w.area.t + sy, w.area.w(), w.area.h(), 255, 0, 0, 90);
             }
         }
-        for (const Platform& p : b.platforms) drawThree(T.platform, 16, 7, false, 3, p.x + sx, p.y + sy, p.w, 7, 0, 255, 0);
+        for (const Platform& p : b.platforms) {
+            fillRect(p.x + sx + 1, p.y + sy + 1, std::max(0.0, p.w - 2), 5, 46, 95, 46);   // miolo verde escuro
+            drawThree(T.platform, 16, 7, false, 3, p.x + sx, p.y + sy, p.w, 7, 0, 255, 0);  // borda verde
+        }
         for (const Bone& bn : b.bones) {
             Uint8 r, gg, bl;
             colorFor(bn.color, r, gg, bl);
             const bool vclip = g.currentAttack == "sans_boneslidev";
             if (vclip) SDL_RenderSetClipRect(gR, nullptr);
+            else if (clip && (bn.x + bn.w < b.zone.l || bn.x > b.zone.r || bn.y + bn.h < b.zone.t || bn.y > b.zone.b)) continue;
             if (bn.vertical) drawThree(T.boneV, 10, 24, true, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
             else drawThree(T.boneH, 24, 10, false, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
         }
@@ -483,6 +487,35 @@ static Mix_Music* gMusic = nullptr;
 static bool gMusicPaused = false;
 static int gVolSfx = 100, gVolMusic = 100;  // 0..100 (Settings)
 static bool gShowFps = false;
+static void applyVolumes();
+static int gFpsCap = 60;   // 30, 60, 120 ou 240
+static const int kFpsCaps[4] = {30, 60, 120, 240};
+
+static void applyVsync() {
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+    SDL_RenderSetVSync(gR, gFpsCap <= 60 ? 1 : 0);
+#endif
+}
+
+static std::vector<std::string> settingsLines() {
+    return {"Music  < " + std::to_string(gVolMusic) + "% >", "Effects  < " + std::to_string(gVolSfx) + "% >",
+            std::string("Show FPS  < ") + (gShowFps ? "ON" : "OFF") + " >",
+            "FPS limit  < " + std::to_string(gFpsCap) + " >", "Back"};
+}
+
+// esquerda/direita mudam o valor da linha selecionada
+static void settingsAdjust(int sel, int dir) {
+    if (sel == 0) gVolMusic = std::max(0, std::min(100, gVolMusic + 10 * dir));
+    if (sel == 1) gVolSfx = std::max(0, std::min(100, gVolSfx + 10 * dir));
+    if (sel == 2) gShowFps = !gShowFps;
+    if (sel == 3) {
+        int i = 0;
+        for (int k = 0; k < 4; ++k) if (kFpsCaps[k] == gFpsCap) i = k;
+        gFpsCap = kFpsCaps[(i + 4 + dir) % 4];
+        applyVsync();
+    }
+    applyVolumes();
+}
 
 static void applyVolumes() {
     Mix_Volume(-1, MIX_MAX_VOLUME * gVolSfx / 100);
@@ -519,9 +552,9 @@ static const char* kAttackNames[] = {
     "sans_spare"};
 static const int kAttackCount = sizeof(kAttackNames) / sizeof(kAttackNames[0]);
 
-enum Screen { SC_MAIN, SC_ENDLESS, SC_SINGLE, SC_CUSTOM };
+enum Screen { SC_MAIN, SC_ENDLESS, SC_SINGLE, SC_CUSTOM, SC_SETTINGS };
 enum TitleAction { TA_NONE, TA_NORMAL, TA_PRACTICE, TA_ENDLESS_MENU, TA_ENDLESS, TA_SINGLE_MENU, TA_SINGLE,
-                   TA_CUSTOM_MENU, TA_CUSTOM_LOAD, TA_CUSTOM_RUN };
+                   TA_CUSTOM_MENU, TA_CUSTOM_LOAD, TA_CUSTOM_RUN, TA_SETTINGS };
 
 struct Title {
     Screen screen = SC_MAIN;
@@ -555,6 +588,10 @@ static void buildScreen(Title& t, Screen sc, int sel = 0) {
             addItem(t, 2, "Endless", TA_ENDLESS_MENU);
             addItem(t, 3, "Single attack", TA_SINGLE_MENU);
             addItem(t, 4, "Custom attack", TA_CUSTOM_MENU);
+            addItem(t, 5, "Settings", TA_SETTINGS);
+            break;
+        case SC_SETTINGS:
+            t.heading = "Settings";
             break;
         case SC_ENDLESS:
             t.heading = "";
@@ -589,6 +626,15 @@ static double titleScroll(const Title& t) {
 static void drawTitle(const Title& t) {
     const double sc = (t.screen == SC_SINGLE) ? titleScroll(t) : 0;
     if (!t.heading.empty()) drawCentered(gDefaultFont, t.heading, 32 - sc, 2);
+    if (t.screen == SC_SETTINGS) {
+        std::vector<std::string> ls = settingsLines();
+        for (size_t i = 0; i < ls.size(); ++i) drawFont(gDefaultFont, ls[i], 224, 96 + 32 * (int)i, 2);
+        if (T.heart) {
+            SDL_SetTextureColorMod(T.heart, 255, 0, 0);
+            drawTex(T.heart, 200 - 8, 96 + 32 * t.sel + 12 - 8, 16, 16, 90);
+        }
+        return;
+    }
     for (size_t i = 0; i < t.items.size(); ++i) {
         const MenuItem& m = t.items[i];
         drawFont(gDefaultFont, m.text, m.x + 32, m.y - sc, 2, m.gray ? 128 : 255, m.gray ? 128 : 255, m.gray ? 128 : 255);
@@ -617,8 +663,7 @@ static void drawPause(const Pause& p) {
         lines = {"Resume", "Settings", "Exit"};
     } else {
         drawCentered(gDefaultFont, "Settings", 32, 2);
-        lines = {"Music  < " + std::to_string(gVolMusic) + "% >", "Effects  < " + std::to_string(gVolSfx) + "% >",
-                 std::string("Show FPS  < ") + (gShowFps ? "ON" : "OFF") + " >", "Back"};
+        lines = settingsLines();
     }
     for (size_t i = 0; i < lines.size(); ++i) drawFont(gDefaultFont, lines[i], 224, 96 + 32 * (int)i, 2);
     if (T.heart) {
@@ -689,6 +734,7 @@ int main(int, char**) {
     loadSounds();
     openPads();
     applyVolumes();
+    applyVsync();
 
     Title title;
     buildScreen(title, SC_MAIN);
@@ -751,6 +797,13 @@ int main(int, char**) {
         if (mode == M_TITLE) {
             if (title.noteT > 0) title.noteT -= dt;
             int dx = (rightE ? 1 : 0) - (leftE ? 1 : 0), dy = (downE ? 1 : 0) - (upE ? 1 : 0);
+            if (title.screen == SC_SETTINGS) {
+                if (dy) { title.sel = (title.sel + 5 + dy) % 5; playSound("MenuCursor"); }
+                if (dx && title.sel < 4) { settingsAdjust(title.sel, dx); playSound("MenuCursor"); }
+                if ((okE && title.sel == 4) || backE) { playSound("MenuSelect"); buildScreen(title, SC_MAIN, 5); }
+                drawTitle(title);
+                goto frame_end;
+            }
             if (dx || dy) {
                 int ns = menuNavigate(title.items, title.sel, dx, dy);
                 if (ns != title.sel) { title.sel = ns; playSound("MenuCursor"); }
@@ -766,6 +819,7 @@ int main(int, char**) {
                     case TA_SINGLE_MENU: buildScreen(title, SC_SINGLE); break;
                     case TA_SINGLE: startGame(Game::MODE_SINGLE, 0, kAttackNames[it.arg]); break;
                     case TA_CUSTOM_MENU: buildScreen(title, SC_CUSTOM); break;
+                    case TA_SETTINGS: buildScreen(title, SC_SETTINGS); break;
                     case TA_CUSTOM_LOAD: {
                         // Wii U: coloque o arquivo em SD:/wiiu/apps/bts/custom.csv
                         const char* cands[] = {"fs:/vol/external01/wiiu/apps/bts/custom.csv", "sd:/wiiu/apps/bts/custom.csv",
@@ -789,15 +843,11 @@ int main(int, char**) {
         } else {
             if (startEdge) { pause.open = !pause.open; pause.screen = PS_MAIN; pause.sel = 0; playSound("MenuSelect"); }
             if (pause.open) {
-                const int n = pause.screen == PS_MAIN ? 3 : 4;
+                const int n = pause.screen == PS_MAIN ? 3 : 5;
                 if (downE) { pause.sel = (pause.sel + 1) % n; playSound("MenuCursor"); }
                 if (upE) { pause.sel = (pause.sel + n - 1) % n; playSound("MenuCursor"); }
-                if (pause.screen == PS_SETTINGS && (leftE || rightE)) {
-                    int d = rightE ? 10 : -10;
-                    if (pause.sel == 0) gVolMusic = std::max(0, std::min(100, gVolMusic + d));
-                    if (pause.sel == 1) gVolSfx = std::max(0, std::min(100, gVolSfx + d));
-                    if (pause.sel == 2) gShowFps = !gShowFps;
-                    applyVolumes();
+                if (pause.screen == PS_SETTINGS && (leftE || rightE) && pause.sel < 4) {
+                    settingsAdjust(pause.sel, rightE ? 1 : -1);
                     playSound("MenuCursor");
                 }
                 if (backE) {
@@ -811,7 +861,7 @@ int main(int, char**) {
                         if (pause.sel == 0) pause.open = false;
                         else if (pause.sel == 1) { pause.screen = PS_SETTINGS; pause.sel = 0; }
                         else { backToTitle(); drawTitle(title); goto frame_end; }
-                    } else if (pause.sel == 3) {
+                    } else if (pause.sel == 4) {
                         pause.screen = PS_MAIN;
                         pause.sel = 1;
                     }
@@ -845,6 +895,11 @@ int main(int, char**) {
         if (gShowFps) drawText("FPS " + std::to_string(fpsShown), 560, 8, 1, 120, 255, 120);
         drawFrameOutline();
         SDL_RenderPresent(gR);
+        {   // limite de FPS escolhido nos Settings
+            Uint32 spent = SDL_GetTicks() - now;
+            Uint32 want = 1000 / (Uint32)gFpsCap;
+            if (spent < want) SDL_Delay(want - spent);
+        }
     }
 
     delete game;
