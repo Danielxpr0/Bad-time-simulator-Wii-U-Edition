@@ -325,7 +325,8 @@ static void drawBattle(const Game& g, double clock) {
         }
         // Tudo que é ataque (ossos, plataformas, avisos, espetos) é cortado na área da caixa.
         // Única exceção: o ataque "boneslidev", cujos ossos passam por fora normalmente.
-        const bool clip = g.state == Game::ST_ATTACK && g.currentAttack != "sans_boneslidev" && b.zoneVisible;
+        const bool noClip = g.currentAttack == "sans_boneslidev" || g.currentAttack == "sans_final";
+        const bool clip = g.state == Game::ST_ATTACK && !noClip && b.zoneVisible;
         if (clip) {
             SDL_Rect cr{(int)std::lround(b.zone.l + 5 + sx), (int)std::lround(b.zone.t + 5 + sy),
                         (int)std::lround(b.zone.w() - 10), (int)std::lround(b.zone.h() - 10)};
@@ -353,15 +354,25 @@ static void drawBattle(const Game& g, double clock) {
         for (const Bone& bn : b.bones) {
             Uint8 r, gg, bl;
             colorFor(bn.color, r, gg, bl);
-            const bool vclip = g.currentAttack == "sans_boneslidev";
+            const bool vclip = noClip;
             if (vclip) SDL_RenderSetClipRect(gR, nullptr);
             else if (clip && (bn.x + bn.w < b.zone.l || bn.x > b.zone.r || bn.y + bn.h < b.zone.t || bn.y > b.zone.b)) continue;
             if (bn.vertical) drawThree(T.boneV, 10, 24, true, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
             else drawThree(T.boneH, 24, 10, false, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
         }
+        // Espetos: uma fileira de ossos lado a lado (como no original), não um osso esticado.
         for (const Stab& s : b.stabs) {
-            if (s.vertical) drawThree(T.stabV, 12, 24, true, 8, s.x + sx, s.y + sy, s.w, s.h, 255, 255, 255);
-            else drawThree(T.stabH, 24, 12, false, 8, s.x + sx, s.y + sy, s.w, s.h, 255, 255, 255);
+            if (s.vertical) {
+                for (double xx = s.x; xx < s.x + s.w - 0.5; xx += 12) {
+                    double w = std::min(12.0, s.x + s.w - xx);
+                    drawThree(T.stabV, 12, 24, true, 8, xx + sx, s.y + sy, w, s.h, 255, 255, 255);
+                }
+            } else {
+                for (double yy = s.y; yy < s.y + s.h - 0.5; yy += 12) {
+                    double h = std::min(12.0, s.y + s.h - yy);
+                    drawThree(T.stabH, 24, 12, false, 8, s.x + sx, yy + sy, s.w, h, 255, 255, 255);
+                }
+            }
         }
         SDL_RenderSetClipRect(gR, nullptr);
 
