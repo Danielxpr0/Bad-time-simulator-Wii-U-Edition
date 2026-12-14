@@ -481,6 +481,13 @@ static void drawFrameOutline() {
 
 static Mix_Music* gMusic = nullptr;
 static bool gMusicPaused = false;
+static int gVolSfx = 100, gVolMusic = 100;  // 0..100 (Settings)
+static bool gShowFps = false;
+
+static void applyVolumes() {
+    Mix_Volume(-1, MIX_MAX_VOLUME * gVolSfx / 100);
+    Mix_VolumeMusic(MIX_MAX_VOLUME * gVolMusic / 100);
+}
 
 static void handleSounds(Game& g) {
     for (const SoundEvent& s : g.sounds) {
@@ -502,6 +509,130 @@ static void handleSounds(Game& g) {
     }
     g.sounds.clear();
 }
+
+// ---------------------------------------------------------------- menus (tela de título do original)
+static const char* kAttackNames[] = {
+    "sans_bluebone", "sans_bonegap1", "sans_bonegap1fast", "sans_bonegap2", "sans_boneslideh", "sans_boneslidev",
+    "sans_bonestab1", "sans_bonestab2", "sans_bonestab3", "sans_final", "sans_intro", "sans_multi1", "sans_multi2",
+    "sans_multi3", "sans_platformblaster", "sans_platformblasterfast", "sans_platforms1", "sans_platforms2",
+    "sans_platforms3", "sans_platforms4", "sans_platforms4hard", "sans_randomblaster1", "sans_randomblaster2",
+    "sans_spare"};
+static const int kAttackCount = sizeof(kAttackNames) / sizeof(kAttackNames[0]);
+
+enum Screen { SC_MAIN, SC_ENDLESS, SC_SINGLE, SC_CUSTOM };
+enum TitleAction { TA_NONE, TA_NORMAL, TA_PRACTICE, TA_ENDLESS_MENU, TA_ENDLESS, TA_SINGLE_MENU, TA_SINGLE,
+                   TA_CUSTOM_MENU, TA_CUSTOM_LOAD, TA_CUSTOM_RUN };
+
+struct Title {
+    Screen screen = SC_MAIN;
+    std::vector<MenuItem> items;
+    int sel = 0;
+    std::string heading;
+    std::string customCsv, note;
+    double noteT = 0;
+};
+
+static void addItem(Title& t, int idx, const std::string& text, int action, int arg = 0, bool gray = false) {
+    MenuItem m;
+    m.text = text;
+    m.x = 192;
+    m.y = 96 + 32 * idx;
+    m.action = action;
+    m.arg = arg;
+    m.gray = gray;
+    t.items.push_back(m);
+}
+
+static void buildScreen(Title& t, Screen sc, int sel = 0) {
+    t.screen = sc;
+    t.items.clear();
+    t.sel = sel;
+    switch (sc) {
+        case SC_MAIN:
+            t.heading = "Select your bad time";
+            addItem(t, 0, "Normal", TA_NORMAL);
+            addItem(t, 1, "Practice", TA_PRACTICE);
+            addItem(t, 2, "Endless", TA_ENDLESS_MENU);
+            addItem(t, 3, "Single attack", TA_SINGLE_MENU);
+            addItem(t, 4, "Custom attack", TA_CUSTOM_MENU);
+            break;
+        case SC_ENDLESS:
+            t.heading = "";
+            addItem(t, 0, "Phase 1", TA_ENDLESS, 0);
+            addItem(t, 1, "Phase 2", TA_ENDLESS, 1);
+            break;
+        case SC_SINGLE:
+            t.heading = "Choose an attack";
+            for (int i = 0; i < kAttackCount; ++i) addItem(t, i, kAttackNames[i], TA_SINGLE, i);
+            break;
+        case SC_CUSTOM:
+            t.heading = "Custom attack";
+            addItem(t, 0, "Documentation", TA_NONE, 0, true);
+            addItem(t, 1, "Load file", TA_CUSTOM_LOAD);
+            addItem(t, 2, "Run attack", t.customCsv.empty() ? TA_NONE : TA_CUSTOM_RUN, 0, t.customCsv.empty());
+            break;
+    }
+}
+
+static void drawCentered(const SpriteFont& f, const std::string& s, double y, int scale, Uint8 r = 255, Uint8 g = 255, Uint8 b = 255) {
+    double w = 0;
+    for (unsigned char c : s) w += f.widths[c] * scale;
+    drawFont(f, s, (640 - w) / 2, y, scale, r, g, b);
+}
+
+static double titleScroll(const Title& t) {
+    if (t.items.empty()) return 0;
+    double center = t.items[t.sel].y - 16;
+    return std::max(0.0, center - 240);
+}
+
+static void drawTitle(const Title& t) {
+    const double sc = (t.screen == SC_SINGLE) ? titleScroll(t) : 0;
+    if (!t.heading.empty()) drawCentered(gDefaultFont, t.heading, 32 - sc, 2);
+    for (size_t i = 0; i < t.items.size(); ++i) {
+        const MenuItem& m = t.items[i];
+        drawFont(gDefaultFont, m.text, m.x + 32, m.y - sc, 2, m.gray ? 128 : 255, m.gray ? 128 : 255, m.gray ? 128 : 255);
+    }
+    if (!t.items.empty() && T.heart) {
+        const MenuItem& m = t.items[t.sel];
+        SDL_SetTextureColorMod(T.heart, 255, 0, 0);
+        drawTex(T.heart, m.x + 8 - 8, m.y + 12 - 8 - sc, 16, 16, 90);
+    }
+    if (t.noteT > 0 && !t.note.empty()) drawCentered(gBattleFont, t.note, 8, 3);
+}
+
+// Menu do botão + durante a luta: Resume / Settings / Exit
+enum PauseScreen { PS_MAIN, PS_SETTINGS };
+struct Pause {
+    bool open = false;
+    PauseScreen screen = PS_MAIN;
+    int sel = 0;
+};
+
+static void drawPause(const Pause& p) {
+    fillRect(0, 0, 640, 480, 0, 0, 0, 215);
+    std::vector<std::string> lines;
+    if (p.screen == PS_MAIN) {
+        drawCentered(gDefaultFont, "Menu", 32, 2);
+        lines = {"Resume", "Settings", "Exit"};
+    } else {
+        drawCentered(gDefaultFont, "Settings", 32, 2);
+        lines = {"Music  < " + std::to_string(gVolMusic) + "% >", "Effects  < " + std::to_string(gVolSfx) + "% >",
+                 std::string("Show FPS  < ") + (gShowFps ? "ON" : "OFF") + " >", "Back"};
+    }
+    for (size_t i = 0; i < lines.size(); ++i) drawFont(gDefaultFont, lines[i], 224, 96 + 32 * (int)i, 2);
+    if (T.heart) {
+        SDL_SetTextureColorMod(T.heart, 255, 0, 0);
+        drawTex(T.heart, 200 - 8, 96 + 32 * p.sel + 12 - 8, 16, 16, 90);
+    }
+}
+
+static void drawNotice(const Game& g) {
+    if (g.noticeT > 0) drawFont(gDamageFont, g.noticeText, 16, 16, 1, 0, 255, 0);
+    if (g.mode == Game::MODE_SINGLE) drawCentered(gBattleFont, "PRESS 'X' TO QUIT", 32, 3);
+}
+
+enum Mode { M_TITLE, M_GAME };
 
 int main(int, char**) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
@@ -557,15 +688,40 @@ int main(int, char**) {
     }
     loadSounds();
     openPads();
+    applyVolumes();
 
-    auto loader = [](const std::string& n) { return readFile(path("attacks/" + n + ".csv")); };
-    Game* game = new Game(loader);
-    double clock = 0;
+    Title title;
+    buildScreen(title, SC_MAIN);
+    Pause pause;
+    Mode mode = M_TITLE;
+    Game* game = nullptr;
+    std::string customCsv;
+    auto loader = [&customCsv](const std::string& n) {
+        return n == "custom" ? customCsv : readFile(path("attacks/" + n + ".csv"));
+    };
+
+    auto startGame = [&](Game::Mode m, int arg, const std::string& single) {
+        delete game;
+        game = new Game(loader, m, arg, single);
+        mode = M_GAME;
+        pause = Pause();
+    };
+    auto backToTitle = [&]() {
+        Mix_HaltChannel(-1);
+        Mix_HaltMusic();
+        gMusicPaused = false;
+        delete game;
+        game = nullptr;
+        mode = M_TITLE;
+        buildScreen(title, SC_MAIN);
+    };
+
     Uint32 last = SDL_GetTicks();
     bool quit = false;
     int fpsFrames = 0, fpsShown = 0;
-    double fpsClock = 0;
-    double footerT = 6;  // diagnóstico some depois de alguns segundos
+    double fpsClock = 0, clock = 0, footerT = 6;
+    Input prev;
+    bool prevStart = false;
 
     while (!quit) {
         SDL_Event e;
@@ -580,24 +736,100 @@ int main(int, char**) {
         footerT -= dt;
 
         Input in = readInput();
-        if (anyButton(SDL_CONTROLLER_BUTTON_START)) quit = true;  // botão + sai
-
-        game->update(dt, in);
-        handleSounds(*game);
+        const bool startNow = anyButton(SDL_CONTROLLER_BUTTON_START);
+        const bool startEdge = startNow && !prevStart;
+        prevStart = startNow;
+        const bool upE = in.up && !prev.up, downE = in.down && !prev.down;
+        const bool leftE = in.left && !prev.left, rightE = in.right && !prev.right;
+        const bool okE = in.confirm && !prev.confirm, backE = in.cancel && !prev.cancel;
+        prev = in;
 
         SDL_SetRenderDrawBlendMode(gR, SDL_BLENDMODE_NONE);
         SDL_SetRenderDrawColor(gR, 0, 0, 0, 255);
         SDL_RenderClear(gR);
-        drawBattle(*game, clock);
 
-        if (game->finished) {  // venceu ou perdeu: recomeça a luta
-            Mix_HaltChannel(-1);
-            Mix_HaltMusic();
-            gMusicPaused = false;
-            delete game;
-            game = new Game(loader);
+        if (mode == M_TITLE) {
+            if (title.noteT > 0) title.noteT -= dt;
+            int dx = (rightE ? 1 : 0) - (leftE ? 1 : 0), dy = (downE ? 1 : 0) - (upE ? 1 : 0);
+            if (dx || dy) {
+                int ns = menuNavigate(title.items, title.sel, dx, dy);
+                if (ns != title.sel) { title.sel = ns; playSound("MenuCursor"); }
+            }
+            if (okE && !title.items.empty() && !title.items[title.sel].gray) {
+                const MenuItem it = title.items[title.sel];
+                playSound("MenuSelect");
+                switch (it.action) {
+                    case TA_NORMAL: startGame(Game::MODE_NORMAL, 0, ""); break;
+                    case TA_PRACTICE: startGame(Game::MODE_PRACTICE, 0, ""); break;
+                    case TA_ENDLESS_MENU: buildScreen(title, SC_ENDLESS); break;
+                    case TA_ENDLESS: startGame(Game::MODE_ENDLESS, it.arg, ""); break;
+                    case TA_SINGLE_MENU: buildScreen(title, SC_SINGLE); break;
+                    case TA_SINGLE: startGame(Game::MODE_SINGLE, 0, kAttackNames[it.arg]); break;
+                    case TA_CUSTOM_MENU: buildScreen(title, SC_CUSTOM); break;
+                    case TA_CUSTOM_LOAD: {
+                        // Wii U: coloque o arquivo em SD:/wiiu/apps/bts/custom.csv
+                        const char* cands[] = {"fs:/vol/external01/wiiu/apps/bts/custom.csv", "sd:/wiiu/apps/bts/custom.csv",
+                                               "/vol/external01/wiiu/apps/bts/custom.csv", "custom.csv"};
+                        std::string txt;
+                        for (const char* c : cands) { txt = readFile(c); if (!txt.empty()) break; }
+                        if (txt.empty()) title.note = "PUT custom.csv IN SD:/wiiu/apps/bts/";
+                        else { customCsv = txt; title.customCsv = txt; title.note = "CUSTOM ATTACK LOADED"; }
+                        title.noteT = 3;
+                        buildScreen(title, SC_CUSTOM, 1);
+                        break;
+                    }
+                    case TA_CUSTOM_RUN: startGame(Game::MODE_SINGLE, 0, "custom"); break;
+                }
+            } else if (backE && title.screen != SC_MAIN) {
+                playSound("MenuSelect");
+                Screen from = title.screen;
+                buildScreen(title, SC_MAIN, from == SC_ENDLESS ? 2 : from == SC_SINGLE ? 3 : 4);
+            }
+            drawTitle(title);
+        } else {
+            if (startEdge) { pause.open = !pause.open; pause.screen = PS_MAIN; pause.sel = 0; playSound("MenuSelect"); }
+            if (pause.open) {
+                const int n = pause.screen == PS_MAIN ? 3 : 4;
+                if (downE) { pause.sel = (pause.sel + 1) % n; playSound("MenuCursor"); }
+                if (upE) { pause.sel = (pause.sel + n - 1) % n; playSound("MenuCursor"); }
+                if (pause.screen == PS_SETTINGS && (leftE || rightE)) {
+                    int d = rightE ? 10 : -10;
+                    if (pause.sel == 0) gVolMusic = std::max(0, std::min(100, gVolMusic + d));
+                    if (pause.sel == 1) gVolSfx = std::max(0, std::min(100, gVolSfx + d));
+                    if (pause.sel == 2) gShowFps = !gShowFps;
+                    applyVolumes();
+                    playSound("MenuCursor");
+                }
+                if (backE) {
+                    if (pause.screen == PS_SETTINGS) { pause.screen = PS_MAIN; pause.sel = 1; }
+                    else pause.open = false;
+                    playSound("MenuSelect");
+                }
+                if (okE) {
+                    playSound("MenuSelect");
+                    if (pause.screen == PS_MAIN) {
+                        if (pause.sel == 0) pause.open = false;
+                        else if (pause.sel == 1) { pause.screen = PS_SETTINGS; pause.sel = 0; }
+                        else { backToTitle(); drawTitle(title); goto frame_end; }
+                    } else if (pause.sel == 3) {
+                        pause.screen = PS_MAIN;
+                        pause.sel = 1;
+                    }
+                }
+                drawBattle(*game, clock);
+                drawNotice(*game);
+                drawPause(pause);
+            } else {
+                game->update(dt, in);
+                handleSounds(*game);
+                drawBattle(*game, clock);
+                drawNotice(*game);
+                if (game->finished) {  // venceu, morreu ou saiu: volta ao menu principal (como no original)
+                    backToTitle();
+                }
+            }
         }
-
+    frame_end:
         ++fpsFrames;
         fpsClock += dt;
         if (fpsClock >= 1.0) {
@@ -607,9 +839,10 @@ int main(int, char**) {
         }
         if (footerT > 0 || gTexFail > 0) {
             drawText(gRootInfo + "  IMG " + std::to_string(gTexOk) + "/" + std::to_string(gTexOk + gTexFail) +
-                     "  SOM " + std::to_string(gSounds.size()) + "  FPS " + std::to_string(fpsShown), 8, 462, 1,
+                     "  SOM " + std::to_string(gSounds.size()), 8, 462, 1,
                      gRootInfo.rfind("ARQUIVOS", 0) == 0 ? 120 : 255, gRootInfo.rfind("ARQUIVOS", 0) == 0 ? 255 : 80, 80);
         }
+        if (gShowFps) drawText("FPS " + std::to_string(fpsShown), 560, 8, 1, 120, 255, 120);
         drawFrameOutline();
         SDL_RenderPresent(gR);
     }

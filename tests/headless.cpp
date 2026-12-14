@@ -222,6 +222,39 @@ int main(int argc, char** argv) {
         CHECK(g.hitAttempts > 22, "precisa passar por 23 golpes ate o ataque final");
     }
 
+
+    // Outros modos: Practice (24 ataques seguidos), Endless e Single
+    {
+        std::printf("[modos]\n");
+        auto ld = [&](const std::string& n) { return readFile(dir + "/" + n + ".csv"); };
+        Game p(ld, Game::MODE_PRACTICE);
+        p.battle.maxHp = p.battle.hp = 100000;
+        int guard = 0, ends = 0;
+        size_t lastIdx = 0;
+        while (!p.finished && guard++ < 3000000) {
+            Input k;
+            k.confirm = (guard / 7) % 2 == 0;
+            p.update(1.0 / 60.0, k);
+            p.sounds.clear();
+            if (p.noticeT > 0.99) ++ends;
+        }
+        std::printf("  practice terminou=%d\n", p.finished);
+        CHECK(p.finished, "practice precisa chegar ao fim");
+        (void)lastIdx;
+        Game e(ld, Game::MODE_ENDLESS, 1);
+        e.battle.maxHp = e.battle.hp = 100000;
+        for (int i = 0; i < 60 * 120; ++i) { Input k; k.confirm = (i / 7) % 2 == 0; e.update(1.0 / 60.0, k); e.sounds.clear(); }
+        CHECK(!e.finished && e.state == Game::ST_ATTACK, "endless segue em ataques sem menu");
+        Game sg(ld, Game::MODE_SINGLE, 0, "sans_bonegap1");
+        sg.battle.maxHp = sg.battle.hp = 100000;
+        Input none;
+        for (int i = 0; i < 60 * 30; ++i) { sg.update(1.0 / 60.0, none); sg.sounds.clear(); }
+        CHECK(!sg.finished, "single roda ate o jogador sair");
+        Input x; x.cancel = true;
+        sg.update(1.0 / 60.0, x);
+        CHECK(sg.finished, "X sai do single attack");
+    }
+
     std::printf("\n%s (%d falha%s)\n", failures ? "COM FALHAS" : "TUDO OK", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }

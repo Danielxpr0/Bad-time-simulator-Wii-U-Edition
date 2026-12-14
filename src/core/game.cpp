@@ -32,9 +32,43 @@ const char* Game::itemName(int id) { return (id >= 0 && id < 4) ? kItems[id].nam
 const char* Game::itemShort(int id) { return (id >= 0 && id < 4) ? kItems[id].shortName : "?"; }
 int Game::itemHeal(int id) { return (id >= 0 && id < 4) ? kItems[id].heal : 0; }
 
-Game::Game(Loader loader) : loader_(std::move(loader)) {
+int menuNavigate(const std::vector<MenuItem>& items, int sel, int dx, int dy) {
+    if (sel < 0 || sel >= (int)items.size() || (dx == 0 && dy == 0)) return sel;
+    const MenuItem& cur = items[sel];
+    int best = -1;
+    double bestD = 1e9;
+    for (int i = 0; i < (int)items.size(); ++i) {
+        if (i == sel) continue;
+        double vx = items[i].x - cur.x, vy = items[i].y - cur.y;
+        double dot = vx * dx + vy * dy, cross = vx * dy - vy * dx;
+        if (std::fabs(cross) < 1 && dot > 0 && dot < bestD) { bestD = dot; best = i; }
+    }
+    if (best >= 0) return best;
+    double far = -1;
+    for (int i = 0; i < (int)items.size(); ++i) {
+        if (i == sel) continue;
+        double vx = items[i].x - cur.x, vy = items[i].y - cur.y;
+        double dot = -(vx * dx + vy * dy), cross = vx * dy - vy * dx;
+        if (std::fabs(cross) < 1 && dot > far) { far = dot; best = i; }
+    }
+    return best >= 0 ? best : sel;
+}
+
+Game::Game(Loader loader, Mode m, int arg, const std::string& single) : mode(m), loader_(std::move(loader)) {
     playerItems = {0, 1, 2, 3, 3, 3, 3, 3};
     battle.heartVisible = false;
+    singleName_ = single;
+    if (mode == MODE_ENDLESS && arg == 1) hitAttempts = 15;
+    if (mode == MODE_PRACTICE) {
+        for (const char* n : kPhase1) practiceList_.push_back(n);
+        for (const char* n : kPhase2) practiceList_.push_back(n);
+        practiceList_.push_back("sans_final");
+    }
+    if (mode != MODE_NORMAL) {  // fora do modo normal a música já começa com a luta
+        emit("mus_zz_megalovania", true);
+        musicPlaying_ = true;
+        battle.sans.animation = "Idle";
+    }
     startAttackNow();
 }
 
@@ -105,9 +139,15 @@ void Game::startAttackNow() {
     targetVisible = false;
     missVisible = false;
     strikeVisible = false;
-    std::string name = pickAttack();
+    std::string name;
+    if (mode == MODE_SINGLE) name = singleName_;
+    else if (mode == MODE_PRACTICE) {
+        name = practiceList_[std::min(practiceIdx_, practiceList_.size() - 1)];
+        battle.hp = battle.maxHp;
+        battle.kr = 0;
+    } else name = pickAttack();
     currentAttack = name;
-    battle.sans.animation.clear();
+    if (mode == MODE_NORMAL) battle.sans.animation.clear();
     battle.heartVisible = true;
     battle.startAttack(loader_(name));
 }
@@ -142,9 +182,24 @@ void Game::onEndAttack() {
     battle.sans.head = "Default";
     battle.sans.torso = "Default";
     battle.sans.body.clear();
-    if (hitAttempts == 13) emit("__music_pause");
+    if (hitAttempts == 13 && mode == MODE_NORMAL) emit("__music_pause");
     else emit("__music_resume");
     prevBlack_ = false;
+
+    if (mode != MODE_NORMAL) {
+        // sem menu: o próximo ataque começa direto
+        if (mode == MODE_PRACTICE) {
+            ++practiceIdx_;
+            noticeText = "SUCCESS";
+            noticeT = 1;
+            if (practiceIdx_ >= practiceList_.size()) {
+                finished = true;
+                return;
+            }
+        }
+        startAttackNow();
+        return;
+    }
 
     if (hitAttempts > 22) {
         // Sans cansado: fala final e volta para o menu principal.
@@ -322,6 +377,12 @@ void Game::update(double dt, const Input& in) {
     prev_ = in;
     stateT_ += dt;
     updateSans(dt);
+    if (noticeT > 0) noticeT -= dt;
+    if (mode == MODE_SINGLE && cancelEdge_ && !battle.dead) {  // PRESS 'X' TO QUIT
+        emit("__stop_all");
+        finished = true;
+        return;
+    }
 
     bool inAttack = state == ST_ATTACK;
     battle.update(dt, inAttack ? in : Input());

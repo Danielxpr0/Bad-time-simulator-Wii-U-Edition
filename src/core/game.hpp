@@ -25,7 +25,12 @@ struct MenuItem {
     double x = 0, y = 0;  // posição do texto
     int action = 0;
     int arg = 0;
+    bool gray = false;   // item sem ação (cinza)
 };
+
+// Navegação dos menus do original: acha o item mais próximo exatamente na direção (dx,dy);
+// se não houver, volta pelo item mais distante no sentido oposto.
+int menuNavigate(const std::vector<MenuItem>& items, int sel, int dx, int dy);
 
 class Game {
 public:
@@ -47,7 +52,10 @@ public:
         A_NONE, A_FIGHT, A_ACT, A_ITEM, A_MERCY, A_FIGHT_ENEMY, A_ACT_ENEMY, A_CHECK, A_USE_ITEM, A_SPARE
     };
 
-    explicit Game(Loader loader);
+    enum Mode { MODE_NORMAL = 0, MODE_ENDLESS = 1, MODE_SINGLE = 2, MODE_PRACTICE = 3 };
+
+    // mode/arg: ENDLESS -> arg = fase (0 ou 1); SINGLE -> single = nome do ataque ("custom" = ataque do usuário)
+    explicit Game(Loader loader, Mode mode = MODE_NORMAL, int arg = 0, const std::string& single = "");
 
     void update(double dt, const Input& in);
 
@@ -82,6 +90,10 @@ public:
     // --- Sans (só desenho) ---
     double sansT = 0;            // relógio das animações
     double sansLegsY = 235;      // Y dos pés
+    Mode mode = MODE_NORMAL;
+    // aviso curto na tela (ex.: SUCCESS no Practice)
+    std::string noticeText;
+    double noticeT = 0;
     std::string currentAttack;   // nome do ataque em andamento
     int hitAttempts = 0;
     int nextAttack = 0;
@@ -117,6 +129,9 @@ private:
     void layoutItems();
 
     Loader loader_;
+    std::string singleName_;
+    std::vector<std::string> practiceList_;
+    size_t practiceIdx_ = 0;
     Input prev_;
     bool confirmEdge_ = false, cancelEdge_ = false;
     int listKind_ = 0;           // ação que abriu a lista
