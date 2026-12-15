@@ -135,6 +135,7 @@ void Battle::callFunction(const std::string& name, const Args& a) {
         if (intAt(a, 0) == 1) {
             blackScreen = true;
             zoneVisible = false;
+            platforms.clear();   // o teletransporte do Sans reinicia a arena: plataformas antigas somem
             bones.clear();
             stabs.clear();
             warns.clear();
