@@ -1,0 +1,9 @@
+0,CombatZoneResize,133,251,508,391,TLResume,,
+0,HeartTeleport,320,376,,,,,
+0,HeartMode,1,,,,,,
+0,TLPause,,,,,,,
+0.2,BoneVRepeat,128,257,60,0,220,6,110
+0,BoneVRepeat,128,366,25,0,220,6,110
+0,BoneVRepeat,503,257,25,2,220,6,110
+0,BoneVRepeat,503,366,60,2,220,6,110
+5,EndAttack,,,,,,,

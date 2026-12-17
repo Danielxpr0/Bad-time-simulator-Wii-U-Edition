@@ -23,3 +23,14 @@ g++ -std=c++17 -O1 -o headless src/core/*.cpp tests/headless.cpp
 ```
 
 Undertale é de Toby Fox. Este é um projeto de fã, sem fins lucrativos.
+
+## Pacote e Custom attack
+
+O build gera o pacote `Bad-Time-Simulator-Wii-U-Edition.zip`. Ao extrair, aparece a pasta
+`Bad Time Simulator Wii U Edition`, com:
+
+- `Bad Time Simulator.wuhb` (o jogo)
+- `custom attacks/` (seus ataques `.csv`)
+
+Copie a pasta inteira para `SD:/wiiu/apps/`. No jogo: **Custom attack > Load attack** lista os `.csv`
+da pasta (a lista é lida de novo toda vez que você abre), escolha um e use **Run attack**.

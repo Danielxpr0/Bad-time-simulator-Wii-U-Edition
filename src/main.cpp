@@ -5,7 +5,10 @@
 #include <SDL2/SDL_image.h>
 #include <SDL2/SDL_mixer.h>
 
+#include <dirent.h>
+
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -565,16 +568,70 @@ static const char* kAttackNames[] = {
     "sans_spare"};
 static const int kAttackCount = sizeof(kAttackNames) / sizeof(kAttackNames[0]);
 
-enum Screen { SC_MAIN, SC_ENDLESS, SC_SINGLE, SC_CUSTOM, SC_SETTINGS };
+// ---------------------------------------------------------------- pasta "custom attacks"
+static bool isDir(const std::string& p) {
+    DIR* d = opendir(p.c_str());
+    if (!d) return false;
+    closedir(d);
+    return true;
+}
+
+// Procura a pasta "custom attacks" dentro de SD:/wiiu/apps/<qualquer pasta>/ (o pacote já vem organizado assim).
+static std::string findCustomDir() {
+    static const char* kApps[] = {"fs:/vol/external01/wiiu/apps", "sd:/wiiu/apps", "/vol/external01/wiiu/apps", "wiiu/apps"};
+    static const char* kNames[] = {"Bad Time Simulator Wii U Edition", "Bad Time Simulator"};
+    for (const char* base : kApps) {
+        for (const char* n : kNames) {
+            std::string p = std::string(base) + "/" + n + "/custom attacks";
+            if (isDir(p)) return p;
+        }
+        DIR* d = opendir(base);
+        if (!d) continue;
+        std::string found;
+        while (dirent* e = readdir(d)) {
+            std::string n = e->d_name;
+            if (n == "." || n == "..") continue;
+            std::string p = std::string(base) + "/" + n + "/custom attacks";
+            if (isDir(p)) { found = p; break; }
+        }
+        closedir(d);
+        if (!found.empty()) return found;
+    }
+    if (isDir("custom attacks")) return "custom attacks";
+    return "";
+}
+
+static std::string gCustomDir;
+static std::vector<std::string> gCustomFiles;  // nomes dos .csv (com extensão)
+
+static void refreshCustom() {
+    gCustomDir = findCustomDir();
+    gCustomFiles.clear();
+    if (gCustomDir.empty()) return;
+    DIR* d = opendir(gCustomDir.c_str());
+    if (!d) return;
+    while (dirent* e = readdir(d)) {
+        std::string n = e->d_name;
+        if (n.size() > 4) {
+            std::string ext = n.substr(n.size() - 4);
+            for (char& c : ext) c = (char)std::tolower((unsigned char)c);
+            if (ext == ".csv") gCustomFiles.push_back(n);
+        }
+    }
+    closedir(d);
+    std::sort(gCustomFiles.begin(), gCustomFiles.end());
+}
+
+enum Screen { SC_MAIN, SC_ENDLESS, SC_SINGLE, SC_CUSTOM, SC_CUSTOMLIST, SC_SETTINGS };
 enum TitleAction { TA_NONE, TA_NORMAL, TA_PRACTICE, TA_ENDLESS_MENU, TA_ENDLESS, TA_SINGLE_MENU, TA_SINGLE,
-                   TA_CUSTOM_MENU, TA_CUSTOM_LOAD, TA_CUSTOM_RUN, TA_SETTINGS };
+                   TA_CUSTOM_MENU, TA_CUSTOM_LOAD, TA_CUSTOM_PICK, TA_CUSTOM_RUN, TA_SETTINGS };
 
 struct Title {
     Screen screen = SC_MAIN;
     std::vector<MenuItem> items;
     int sel = 0;
     std::string heading;
-    std::string customCsv, note;
+    std::string customCsv, customName, note;
     double noteT = 0;
 };
 
@@ -617,9 +674,16 @@ static void buildScreen(Title& t, Screen sc, int sel = 0) {
             break;
         case SC_CUSTOM:
             t.heading = "Custom attack";
-            addItem(t, 0, "Documentation", TA_NONE, 0, true);
-            addItem(t, 1, "Load file", TA_CUSTOM_LOAD);
-            addItem(t, 2, "Run attack", t.customCsv.empty() ? TA_NONE : TA_CUSTOM_RUN, 0, t.customCsv.empty());
+            addItem(t, 0, "Load attack", TA_CUSTOM_LOAD);
+            addItem(t, 1, "Run attack", t.customCsv.empty() ? TA_NONE : TA_CUSTOM_RUN, 0, t.customCsv.empty());
+            break;
+        case SC_CUSTOMLIST:
+            t.heading = "Choose an attack";
+            for (size_t i = 0; i < gCustomFiles.size(); ++i) {
+                std::string n = gCustomFiles[i].substr(0, gCustomFiles[i].size() - 4);
+                if (n.size() > 25) n = n.substr(0, 25);
+                addItem(t, (int)i, n, TA_CUSTOM_PICK, (int)i);
+            }
             break;
     }
 }
@@ -637,7 +701,7 @@ static double titleScroll(const Title& t) {
 }
 
 static void drawTitle(const Title& t) {
-    const double sc = (t.screen == SC_SINGLE) ? titleScroll(t) : 0;
+    const double sc = (t.screen == SC_SINGLE || t.screen == SC_CUSTOMLIST) ? titleScroll(t) : 0;
     if (!t.heading.empty()) drawCentered(gDefaultFont, t.heading, 32 - sc, 2);
     if (t.screen == SC_SETTINGS) {
         std::vector<std::string> ls = settingsLines();
@@ -657,6 +721,7 @@ static void drawTitle(const Title& t) {
         SDL_SetTextureColorMod(T.heart, 255, 0, 0);
         drawTex(T.heart, m.x + 8 - 8, m.y + 12 - 8 - sc, 16, 16, 90);
     }
+    if (t.screen == SC_CUSTOM && !t.customName.empty()) drawCentered(gBattleFont, "LOADED: " + t.customName, 240, 3, 120, 255, 120);
     if (t.noteT > 0 && !t.note.empty()) drawCentered(gBattleFont, t.note, 8, 3);
 }
 
@@ -748,6 +813,7 @@ int main(int, char**) {
     openPads();
     applyVolumes();
     applyVsync();
+    refreshCustom();
 
     Title title;
     buildScreen(title, SC_MAIN);
@@ -833,16 +899,28 @@ int main(int, char**) {
                     case TA_SINGLE: startGame(Game::MODE_SINGLE, 0, kAttackNames[it.arg]); break;
                     case TA_CUSTOM_MENU: buildScreen(title, SC_CUSTOM); break;
                     case TA_SETTINGS: buildScreen(title, SC_SETTINGS); break;
-                    case TA_CUSTOM_LOAD: {
-                        // Wii U: coloque o arquivo em SD:/wiiu/apps/bts/custom.csv
-                        const char* cands[] = {"fs:/vol/external01/wiiu/apps/bts/custom.csv", "sd:/wiiu/apps/bts/custom.csv",
-                                               "/vol/external01/wiiu/apps/bts/custom.csv", "custom.csv"};
-                        std::string txt;
-                        for (const char* c : cands) { txt = readFile(c); if (!txt.empty()) break; }
-                        if (txt.empty()) title.note = "PUT custom.csv IN SD:/wiiu/apps/bts/";
-                        else { customCsv = txt; title.customCsv = txt; title.note = "CUSTOM ATTACK LOADED"; }
-                        title.noteT = 3;
-                        buildScreen(title, SC_CUSTOM, 1);
+                    case TA_CUSTOM_LOAD:
+                        refreshCustom();  // a lista é atualizada toda vez que você abre
+                        if (gCustomFiles.empty()) {
+                            title.note = gCustomDir.empty() ? "FOLDER 'custom attacks' NOT FOUND" : "NO .csv ATTACKS IN THE FOLDER";
+                            title.noteT = 4;
+                            buildScreen(title, SC_CUSTOM, 0);
+                        } else {
+                            buildScreen(title, SC_CUSTOMLIST);
+                        }
+                        break;
+                    case TA_CUSTOM_PICK: {
+                        std::string txt = readFile(gCustomDir + "/" + gCustomFiles[it.arg]);
+                        if (txt.empty()) {
+                            title.note = "EMPTY OR UNREADABLE FILE";
+                            title.noteT = 3;
+                            buildScreen(title, SC_CUSTOMLIST, it.arg);
+                        } else {
+                            customCsv = txt;
+                            title.customCsv = txt;
+                            title.customName = it.text;
+                            buildScreen(title, SC_CUSTOM, 1);
+                        }
                         break;
                     }
                     case TA_CUSTOM_RUN: startGame(Game::MODE_SINGLE, 0, "custom"); break;
@@ -850,7 +928,8 @@ int main(int, char**) {
             } else if (backE && title.screen != SC_MAIN) {
                 playSound("MenuSelect");
                 Screen from = title.screen;
-                buildScreen(title, SC_MAIN, from == SC_ENDLESS ? 2 : from == SC_SINGLE ? 3 : 4);
+                if (from == SC_CUSTOMLIST) buildScreen(title, SC_CUSTOM, 0);
+                else buildScreen(title, SC_MAIN, from == SC_ENDLESS ? 2 : from == SC_SINGLE ? 3 : 4);
             }
             drawTitle(title);
         } else {

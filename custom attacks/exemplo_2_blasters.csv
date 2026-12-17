@@ -1,0 +1,10 @@
+0,CombatZoneResize,121,186,526,391,TLResume,,
+0,HeartTeleport,320,304,,,,,
+0,HeartMode,0,,,,,,
+0,TLPause,,,,,,,
+0.5,GasterBlaster,0,60,60,200,220,90,0.5,0
+0.6,GasterBlaster,0,580,60,440,220,90,0.5,0
+0.8,GasterBlaster,1,320,20,320,200,90,0.5,0
+2.5,GasterBlaster,0,60,400,200,300,270,0.5,0
+0.2,GasterBlaster,0,580,400,440,300,270,0.5,0
+4,EndAttack,,,,,,,

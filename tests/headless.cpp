@@ -1,6 +1,10 @@
 // Teste sem tela: roda cada ataque do jogo original do começo ao fim e confere que
 // o interpretador e a simulação chegam em EndAttack sem erros.
+#include <dirent.h>
+
+#include <algorithm>
 #include <cstdio>
+#include <vector>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -130,6 +134,26 @@ static Result runAttack(const std::string& csv, int heartModeHint) {
 
 int main(int argc, char** argv) {
     std::string dir = argc > 1 ? argv[1] : "romfs/attacks";
+    if (argc > 2 && std::string(argv[2]) == "all") {  // valida todos os .csv de uma pasta (custom attacks)
+        DIR* d = opendir(dir.c_str());
+        if (!d) { std::printf("pasta nao encontrada: %s\n", dir.c_str()); return 1; }
+        std::vector<std::string> files;
+        while (dirent* e = readdir(d)) {
+            std::string n = e->d_name;
+            if (n.size() > 4 && n.substr(n.size() - 4) == ".csv") files.push_back(n);
+        }
+        closedir(d);
+        std::sort(files.begin(), files.end());
+        for (const std::string& n : files) {
+            Result r = runAttack(readFile(dir + "/" + n), 0);
+            std::printf("%-28s %s  %6.2fs  ossos<=%zu blasters<=%zu\n", n.c_str(),
+                        r.finished ? "ok" : (r.dead ? "MORREU (parado)" : "NAO TERMINOU"), r.seconds, r.maxBones, r.maxBlasters);
+            CHECK(!r.panicked, "ataque custom nao pode dar panic");
+            CHECK(r.finished || r.dead, "ataque custom precisa terminar");
+        }
+        std::printf("\n%s (%d falhas)\n", failures == 0 ? "TUDO OK" : "FALHOU", failures);
+        return failures == 0 ? 0 : 1;
+    }
     testTimeline();
 
     std::printf("[ataques em %s]\n", dir.c_str());

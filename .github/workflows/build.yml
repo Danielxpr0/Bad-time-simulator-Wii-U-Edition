@@ -40,12 +40,20 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -o headless src/core/timeline.cpp src/core/battle.cpp src/core/game.cpp tests/headless.cpp
           ./headless romfs/attacks
+          ./headless "custom attacks" all
 
       - name: Compilar para Wii U
         run: make
 
-      - name: Guardar o .wuhb
+      - name: Montar o pacote
+        run: |
+          D="dist/Bad Time Simulator Wii U Edition"
+          mkdir -p "$D/custom attacks"
+          cp bts.wuhb "$D/Bad Time Simulator.wuhb"
+          cp "custom attacks/"* "$D/custom attacks/"
+
+      - name: Guardar o pacote
         uses: actions/upload-artifact@v4
         with:
-          name: bad-time-simulator-wiiu
-          path: bts.wuhb
+          name: Bad-Time-Simulator-Wii-U-Edition
+          path: dist
