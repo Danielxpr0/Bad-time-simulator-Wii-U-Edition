@@ -35,6 +35,7 @@ struct Bone {            // BoneH / BoneV (9-patch, origem no canto superior esq
     double speed = 0;
     int color = 0;       // 0 branco, 1 azul (só machuca se mover), 2 laranja (só machuca se parar)
     int damage = 1, karma = 6;
+    bool noClip = false;  // ossos do "boneslidev" (BoneHRepeat): passam por fora da caixa sem corte
 };
 
 struct Stab {            // BoneStabH / BoneStabV

@@ -325,13 +325,12 @@ static void drawBattle(const Game& g, double clock) {
         }
         // Tudo que é ataque (ossos, plataformas, avisos, espetos) é cortado na área da caixa.
         // Única exceção: o ataque "boneslidev", cujos ossos passam por fora normalmente.
-        const bool noClip = g.currentAttack == "sans_boneslidev" || g.currentAttack == "sans_final";
-        const bool clip = g.state == Game::ST_ATTACK && !noClip && b.zoneVisible;
-        if (clip) {
-            SDL_Rect cr{(int)std::lround(b.zone.l + 5 + sx), (int)std::lround(b.zone.t + 5 + sy),
-                        (int)std::lround(b.zone.w() - 10), (int)std::lround(b.zone.h() - 10)};
-            SDL_RenderSetClipRect(gR, &cr);
-        }
+        // Tudo que é ataque é cortado na área da caixa. Única exceção: os ossos do "boneslidev"
+        // (BoneHRepeat), também quando aparecem dentro do ataque final.
+        const bool clip = g.state == Game::ST_ATTACK && b.zoneVisible;
+        const SDL_Rect cr{(int)std::lround(b.zone.l + 5 + sx), (int)std::lround(b.zone.t + 5 + sy),
+                          (int)std::lround(b.zone.w() - 10), (int)std::lround(b.zone.h() - 10)};
+        if (clip) SDL_RenderSetClipRect(gR, &cr);
         for (const StabWarn& w : b.warns) {
             if (static_cast<int>(clock * 10) % 2 == 0) continue;
             if (T.stabWarn) {
@@ -354,12 +353,15 @@ static void drawBattle(const Game& g, double clock) {
         for (const Bone& bn : b.bones) {
             Uint8 r, gg, bl;
             colorFor(bn.color, r, gg, bl);
-            const bool vclip = noClip;
-            if (vclip) SDL_RenderSetClipRect(gR, nullptr);
-            else if (clip && (bn.x + bn.w < b.zone.l || bn.x > b.zone.r || bn.y + bn.h < b.zone.t || bn.y > b.zone.b)) continue;
+            if (bn.noClip || !clip) SDL_RenderSetClipRect(gR, nullptr);
+            else {
+                SDL_RenderSetClipRect(gR, &cr);
+                if (bn.x + bn.w < b.zone.l || bn.x > b.zone.r || bn.y + bn.h < b.zone.t || bn.y > b.zone.b) continue;
+            }
             if (bn.vertical) drawThree(T.boneV, 10, 24, true, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
             else drawThree(T.boneH, 24, 10, false, 8, bn.x + sx, bn.y + sy, bn.w, bn.h, r, gg, bl);
         }
+        if (clip) SDL_RenderSetClipRect(gR, &cr);
         // Espetos: uma fileira de ossos lado a lado (como no original), não um osso esticado.
         for (const Stab& s : b.stabs) {
             if (s.vertical) {

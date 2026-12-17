@@ -265,7 +265,11 @@ void Battle::fnBoneRepeat(const Args& a, bool vertical) {
         double x = startX - dx * spacing * i;
         double y = startY - dy * spacing * i;
         Args args = makeArgs({x, y, size, static_cast<double>(dir), speed});
-        if (vertical) fnBoneV(args); else fnBoneH(args);
+        if (vertical) fnBoneV(args);
+        else {
+            fnBoneH(args);
+            bones.back().noClip = true;  // BoneHRepeat = ossos do boneslidev
+        }
     }
 }
 
