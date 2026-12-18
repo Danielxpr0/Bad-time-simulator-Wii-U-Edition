@@ -876,16 +876,19 @@ void Battle::updateDamage(double /*dt*/) {
             double dx = heartX - ox, dy = heartY - oy;
             double lx = dx * std::cos(b.ang * kRad) + dy * std::sin(b.ang * kRad);
             double ly = -dx * std::sin(b.ang * kRad) + dy * std::cos(b.ang * kRad);
-            double halfThickness = (b.baseSize * 3 / 4) / 2;
+            // hitbox do coração = caixa 4x4 (PlayerHitbox do original), então o feixe engorda 2 px de cada lado
+            const double ca = std::fabs(std::cos(b.ang * kRad)), sa = std::fabs(std::sin(b.ang * kRad));
+            double halfThickness = (b.baseSize * 3 / 4) / 2 + 2 * (ca + sa);
             if (lx >= 0 && lx <= 1000 && std::fabs(ly) <= halfThickness) {
                 damagePlayer(b.hitDamage, b.hitKarma);
                 break;
             }
         }
-        // Ossos e "stabs"
+        // Ossos e "stabs": o dano usa a caixa 4x4 do PlayerHitbox, não o coração inteiro
+        const Rect hitbox{heartX - 2, heartY - 2, heartX + 2, heartY + 2};
         for (Bone& b : bones) {
             Rect r{b.x, b.y, b.x + b.w, b.y + b.h};
-            if (b.damage > 0 && pointIn(r, heartX, heartY) && colorHurts(b.color)) {
+            if (b.damage > 0 && overlap(hitbox, r) && colorHurts(b.color)) {
                 damagePlayer(b.damage, b.karma);
                 if (b.karma >= 3) b.karma = 2;
                 break;
@@ -893,7 +896,7 @@ void Battle::updateDamage(double /*dt*/) {
         }
         for (Stab& s : stabs) {
             Rect r{s.x, s.y, s.x + s.w, s.y + s.h};
-            if (s.damage > 0 && pointIn(r, heartX, heartY)) {
+            if (s.damage > 0 && overlap(hitbox, r)) {
                 damagePlayer(s.damage, s.karma);
                 if (s.karma >= 3) s.karma = 2;
                 break;

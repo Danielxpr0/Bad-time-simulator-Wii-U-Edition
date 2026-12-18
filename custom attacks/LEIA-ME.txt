@@ -1,6 +1,0 @@
-Coloque aqui os seus ataques customizados (arquivos .csv).
-No jogo: Custom attack > Load attack (escolha o ataque) > Run attack.
-A lista e lida toda vez que voce abre o Load attack.
-O formato dos ataques esta explicado em:
-https://github.com/jcw87/c2-sans-fight/tree/master/Documentation
-Estes tres arquivos sao so exemplos.

@@ -308,6 +308,21 @@ static void drawEnemy(const Game& g, int sx, int sy) {
     if (b.sans.sweat > 0) R(hx + 24, hy + 8, 6, 12, 120, 200, 255);
 }
 
+// Balão de fala (desenho próprio): cantos em degrau, contorno azul-escuro, miolo creme e rabinho à esquerda.
+static void steppedRect(double x, double y, double w, double h, Uint8 r, Uint8 g, Uint8 b) {
+    fillRect(x + 6, y, w - 12, h, r, g, b);
+    fillRect(x, y + 6, w, h - 12, r, g, b);
+    fillRect(x + 3, y + 3, w - 6, h - 6, r, g, b);
+}
+
+static void drawBubble(double x, double y, double w, double h) {
+    steppedRect(x, y, w, h, 40, 60, 140);          // contorno
+    steppedRect(x + 3, y + 3, w - 6, h - 6, 250, 246, 232);  // miolo
+    for (int j = 0; j < 6; ++j) fillRect(x - (6 - j) * 3, y + 34 + j * 3, (6 - j) * 3 + 3, 3, 40, 60, 140);
+    for (int j = 1; j < 5; ++j) fillRect(x - ((6 - j) * 3 - 6), y + 34 + j * 3, (6 - j) * 3 - 6 + 3, 3, 250, 246, 232);
+    fillRect(x, y + 37, 3, 12, 250, 246, 232);
+}
+
 static void drawBattle(const Game& g, double clock) {
     const Battle& b = g.battle;
     const int sx = static_cast<int>(b.shakeX), sy = static_cast<int>(b.shakeY);
@@ -316,9 +331,7 @@ static void drawBattle(const Game& g, double clock) {
         drawEnemy(g, sx, sy);
         if (g.speechVisible) {
             double bx = b.sans.x + 64, by = g.sansLegsY - 128;
-            fillRect(bx, by, 237, 104, 255, 255, 255);
-            fillRect(bx + 5, by + 5, 227, 94, 255, 255, 255);
-            fillRect(bx + 2, by + 2, 233, 100, 255, 255, 255);
+            drawBubble(bx, by, 237, 104);
             drawFont(gSansFont, g.speech.full, bx + 32, by + 16, 1, 0, 0, 0, (int)g.speech.shown);
         }
         // zona de combate: borda branca de 5 px com o interior preto
