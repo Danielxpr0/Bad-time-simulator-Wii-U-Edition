@@ -12,6 +12,7 @@ cp "$SRC/Textures/BoneH.png" romfs/img/boneh.png
 cp "$SRC/Textures/BoneV.png" romfs/img/bonev.png
 cp "$SRC/Textures/Platform1.png" romfs/img/platform.png
 cp "$SRC/Animations/PlayerHeart/Default/000.png" romfs/img/heart.png
+cp "$SRC/Animations/PlayerHeart/Split/000.png" romfs/img/heart_split.png
 cp "$SRC/Animations/GasterBlaster/Default/000.png" romfs/img/blaster.png
 for i in 0 1 2 3 4; do
   cp "$SRC/Animations/GasterBlaster/Fire/00$i.png" "romfs/img/blaster_fire$i.png"

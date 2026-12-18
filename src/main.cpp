@@ -206,7 +206,7 @@ struct Tex {
     SDL_Texture *heart = nullptr, *boneH = nullptr, *boneV = nullptr, *platform = nullptr,
                 *blaster = nullptr, *white = nullptr, *target = nullptr, *hpLabel = nullptr, *krLabel = nullptr,
                 *hpBg = nullptr, *hpBar = nullptr, *krBar = nullptr;
-    SDL_Texture *stabH = nullptr, *stabV = nullptr, *stabWarn = nullptr;
+    SDL_Texture *heartSplit = nullptr, *stabH = nullptr, *stabV = nullptr, *stabWarn = nullptr;
     SDL_Texture *btn[4] = {nullptr, nullptr, nullptr, nullptr}, *btnHi[4] = {nullptr, nullptr, nullptr, nullptr};
     SDL_Texture *targetChoice[2] = {nullptr, nullptr}, *strike[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     SDL_Texture* shard[4] = {nullptr, nullptr, nullptr, nullptr};
@@ -473,9 +473,15 @@ static void drawBattle(const Game& g, double clock) {
         drawTex(T.heart, std::lround(b.heartX) - 8 + sx, std::lround(b.heartY) - 8 + sy, 16, 16, b.heartAngle);
     }
     if (g.state == Game::ST_DEAD) {
-        if (g.deathStage < 2 && T.heart) {
+        if (g.deathStage == 0 && T.heart) {  // coração inteiro, parado
             SDL_SetTextureColorMod(T.heart, 255, 0, 0);
             drawTex(T.heart, std::lround(b.heartX) - 8, std::lround(b.heartY) - 8, 16, 16, 90);
+        } else if (g.deathStage == 1) {      // coração partido ao meio (quadro "Split")
+            SDL_Texture* sp = T.heartSplit ? T.heartSplit : T.heart;
+            if (sp) {
+                SDL_SetTextureColorMod(sp, 255, 0, 0);
+                drawTex(sp, std::lround(b.heartX) - 8, std::lround(b.heartY) - 10, 16, 20, 0);
+            }
         }
         for (const auto& s : g.shards) {
             int f = ((int)(g.sansT * 15)) % 4;
@@ -794,6 +800,7 @@ int main(int, char**) {
     gSansFont.tex = loadTex("img/SansFont.png");
     gDamageFont.tex = loadTex("img/DamageFont.png");
     T.heart = loadTex("img/heart.png");
+    T.heartSplit = loadTex("img/heart_split.png");
     T.boneH = loadTex("img/boneh.png");
     T.boneV = loadTex("img/bonev.png");
     T.platform = loadTex("img/platform.png");
