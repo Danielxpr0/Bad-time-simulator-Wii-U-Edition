@@ -40,3 +40,6 @@ da pasta (a lista é lida de novo toda vez que você abre), escolha um e use **R
 Na pasta `enemy sprites` (ao lado do `.wuhb`) você pode colocar os seus próprios PNGs: `head.png`, `torso.png`
 e `legs.png` (opcional: `head_tired.png` e `layout.txt` com `scale=2`, `torso_dy=0`, `head_dy=0`).
 Sem arquivos lá, o jogo usa o esqueleto que vem junto.
+
+O balão de fala também pode ser seu: coloque um `bubble.png` na mesma pasta. Ajustes opcionais no `layout.txt`:
+`bubble_scale=1`, `bubble_dx=0`, `bubble_dy=0` (posição do balão) e `text_dx=0`, `text_dy=0` (posição do texto dentro dele).

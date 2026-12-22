@@ -313,8 +313,9 @@ static void drawEnemyBuiltin(const Game& g, int sx, int sy) {
 static std::string findAppSubdir(const std::string& sub);
 
 struct EnemyArt {
-    SDL_Texture *head = nullptr, *torso = nullptr, *legs = nullptr, *headTired = nullptr;
+    SDL_Texture *head = nullptr, *torso = nullptr, *legs = nullptr, *headTired = nullptr, *bubble = nullptr;
     double scale = 2, torsoDy = 0, headDy = 0;
+    double bubbleScale = 1, bubbleDx = 0, bubbleDy = 0, textDx = 0, textDy = 0;
     bool any() const { return head || torso || legs; }
 };
 static EnemyArt gEnemyArt;
@@ -335,6 +336,7 @@ static void loadEnemyArt() {
     gEnemyArt.torso = loadTexAbs(dir + "/torso.png");
     gEnemyArt.legs = loadTexAbs(dir + "/legs.png");
     gEnemyArt.headTired = loadTexAbs(dir + "/head_tired.png");
+    gEnemyArt.bubble = loadTexAbs(dir + "/bubble.png");
     std::string cfg = readFile(dir + "/layout.txt");
     size_t pos = 0;
     while (pos < cfg.size()) {
@@ -348,6 +350,11 @@ static void loadEnemyArt() {
         if (k == "scale" && v > 0) gEnemyArt.scale = v;
         else if (k == "torso_dy") gEnemyArt.torsoDy = v;
         else if (k == "head_dy") gEnemyArt.headDy = v;
+        else if (k == "bubble_scale" && v > 0) gEnemyArt.bubbleScale = v;
+        else if (k == "bubble_dx") gEnemyArt.bubbleDx = v;
+        else if (k == "bubble_dy") gEnemyArt.bubbleDy = v;
+        else if (k == "text_dx") gEnemyArt.textDx = v;
+        else if (k == "text_dy") gEnemyArt.textDy = v;
     }
 }
 
@@ -407,8 +414,17 @@ static void drawBattle(const Game& g, double clock) {
         drawEnemy(g, sx, sy);
         if (g.speechVisible) {
             double bx = b.sans.x + 64, by = g.sansLegsY - 128;
-            drawBubble(bx, by, 237, 104);
-            drawFont(gSansFont, g.speech.full, bx + 32, by + 16, 1, 0, 0, 0, (int)g.speech.shown);
+            double tx = 32, ty = 16;
+            if (gEnemyArt.bubble) {
+                int bw, bh;
+                texSize(gEnemyArt.bubble, bw, bh);
+                drawTex(gEnemyArt.bubble, bx + gEnemyArt.bubbleDx, by + gEnemyArt.bubbleDy, bw * gEnemyArt.bubbleScale, bh * gEnemyArt.bubbleScale);
+                tx += gEnemyArt.textDx;
+                ty += gEnemyArt.textDy;
+            } else {
+                drawBubble(bx, by, 237, 104);
+            }
+            drawFont(gSansFont, g.speech.full, bx + tx, by + ty, 1, 0, 0, 0, (int)g.speech.shown);
         }
         // zona de combate: borda branca de 5 px com o interior preto
         if (b.zoneVisible) {
