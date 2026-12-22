@@ -263,7 +263,7 @@ static void texSize(SDL_Texture* t, int& w, int& h) {
 }
 
 // Inimigo: figura genérica (retângulos) na posição e com o movimento de espera do inimigo original.
-static void drawEnemy(const Game& g, int sx, int sy) {
+static void drawEnemyBuiltin(const Game& g, int sx, int sy) {
     const Battle& b = g.battle;
     const double t = std::fmod(g.sansT, 1.2);
     double bodyDx = 0, bodyDy = 0, headDy = 0;
@@ -306,6 +306,82 @@ static void drawEnemy(const Game& g, int sx, int sy) {
     R(hx - 3, hy + 36, 6, 6, 0, 0, 0);
     for (int i = -2; i <= 2; ++i) R(hx + i * 8 - 1, hy + 48, 2, 10, 0, 0, 0);
     if (b.sans.sweat > 0) R(hx + 24, hy + 8, 6, 12, 120, 200, 255);
+}
+
+// Sprites do inimigo fornecidos por você: pasta "enemy sprites" com head.png, torso.png, legs.png
+// (e, se quiser, head_tired.png e layout.txt com scale=2, torso_dy=0, head_dy=0).
+static std::string findAppSubdir(const std::string& sub);
+
+struct EnemyArt {
+    SDL_Texture *head = nullptr, *torso = nullptr, *legs = nullptr, *headTired = nullptr;
+    double scale = 2, torsoDy = 0, headDy = 0;
+    bool any() const { return head || torso || legs; }
+};
+static EnemyArt gEnemyArt;
+
+static SDL_Texture* loadTexAbs(const std::string& p) {
+    SDL_Surface* sf = IMG_Load(p.c_str());
+    if (!sf) return nullptr;
+    SDL_Texture* t = SDL_CreateTextureFromSurface(gR, sf);
+    SDL_FreeSurface(sf);
+    return t;
+}
+
+static void loadEnemyArt() {
+    gEnemyArt = EnemyArt();
+    std::string dir = findAppSubdir("enemy sprites");
+    if (dir.empty()) return;
+    gEnemyArt.head = loadTexAbs(dir + "/head.png");
+    gEnemyArt.torso = loadTexAbs(dir + "/torso.png");
+    gEnemyArt.legs = loadTexAbs(dir + "/legs.png");
+    gEnemyArt.headTired = loadTexAbs(dir + "/head_tired.png");
+    std::string cfg = readFile(dir + "/layout.txt");
+    size_t pos = 0;
+    while (pos < cfg.size()) {
+        size_t nl = cfg.find('\n', pos);
+        std::string line = cfg.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
+        pos = nl == std::string::npos ? cfg.size() : nl + 1;
+        size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq);
+        double v = std::atof(line.c_str() + eq + 1);
+        if (k == "scale" && v > 0) gEnemyArt.scale = v;
+        else if (k == "torso_dy") gEnemyArt.torsoDy = v;
+        else if (k == "head_dy") gEnemyArt.headDy = v;
+    }
+}
+
+static void drawEnemy(const Game& g, int sx, int sy) {
+    if (!gEnemyArt.any()) { drawEnemyBuiltin(g, sx, sy); return; }
+    const Battle& b = g.battle;
+    const double t = std::fmod(g.sansT, 1.2);
+    double bodyDx = 0, bodyDy = 0, headDy = 0;
+    if (b.sans.animation == "Idle" || b.sans.animation.empty()) {
+        bodyDx = std::sin(2 * 3.14159265 * t / 1.2);
+        bodyDy = std::sin(4 * 3.14159265 * t / 1.2);
+        headDy = -std::sin(4 * 3.14159265 * t / 1.2) * 0.4;
+    }
+    const double sc = gEnemyArt.scale;
+    const double cx = b.sans.x + sx;
+    double y = g.sansLegsY + sy;  // base de cada peça
+    int w = 0, h = 0;
+    if (gEnemyArt.legs) {
+        texSize(gEnemyArt.legs, w, h);
+        drawTex(gEnemyArt.legs, cx - w * sc / 2, y - h * sc, w * sc, h * sc);
+        y -= h * sc;
+    }
+    y += gEnemyArt.torsoDy;
+    if (gEnemyArt.torso) {
+        texSize(gEnemyArt.torso, w, h);
+        drawTex(gEnemyArt.torso, cx + bodyDx - w * sc / 2, y + bodyDy - h * sc, w * sc, h * sc);
+        y -= h * sc;
+    }
+    y += gEnemyArt.headDy;
+    SDL_Texture* ht = (b.sans.head == "Tired2" && gEnemyArt.headTired) ? gEnemyArt.headTired : gEnemyArt.head;
+    if (ht) {
+        texSize(ht, w, h);
+        drawTex(ht, cx + bodyDx - w * sc / 2, y + bodyDy + headDy - h * sc, w * sc, h * sc);
+    }
 }
 
 // Balão de fala (desenho próprio): cantos em degrau, contorno azul-escuro, miolo creme e rabinho à esquerda.
@@ -595,13 +671,13 @@ static bool isDir(const std::string& p) {
     return true;
 }
 
-// Procura a pasta "custom attacks" dentro de SD:/wiiu/apps/<qualquer pasta>/ (o pacote já vem organizado assim).
-static std::string findCustomDir() {
+// Procura uma subpasta (ex.: "custom attacks") dentro de SD:/wiiu/apps/<qualquer pasta>/ (o pacote já vem organizado assim).
+static std::string findAppSubdir(const std::string& sub) {
     static const char* kApps[] = {"fs:/vol/external01/wiiu/apps", "sd:/wiiu/apps", "/vol/external01/wiiu/apps", "wiiu/apps"};
     static const char* kNames[] = {"Bad Time Simulator Wii U Edition", "Bad Time Simulator"};
     for (const char* base : kApps) {
         for (const char* n : kNames) {
-            std::string p = std::string(base) + "/" + n + "/custom attacks";
+            std::string p = std::string(base) + "/" + n + "/" + sub;
             if (isDir(p)) return p;
         }
         DIR* d = opendir(base);
@@ -610,15 +686,17 @@ static std::string findCustomDir() {
         while (dirent* e = readdir(d)) {
             std::string n = e->d_name;
             if (n == "." || n == "..") continue;
-            std::string p = std::string(base) + "/" + n + "/custom attacks";
+            std::string p = std::string(base) + "/" + n + "/" + sub;
             if (isDir(p)) { found = p; break; }
         }
         closedir(d);
         if (!found.empty()) return found;
     }
-    if (isDir("custom attacks")) return "custom attacks";
+    if (isDir(sub)) return sub;
     return "";
 }
+
+static std::string findCustomDir() { return findAppSubdir("custom attacks"); }
 
 static std::string gCustomDir;
 static std::vector<std::string> gCustomFiles;  // nomes dos .csv (com extensão)
@@ -834,6 +912,7 @@ int main(int, char**) {
     applyVolumes();
     applyVsync();
     refreshCustom();
+    loadEnemyArt();
 
     Title title;
     buildScreen(title, SC_MAIN);

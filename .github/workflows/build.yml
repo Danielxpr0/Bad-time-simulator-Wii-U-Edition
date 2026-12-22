@@ -48,7 +48,7 @@ jobs:
       - name: Montar o pacote
         run: |
           D="dist/Bad Time Simulator Wii U Edition"
-          mkdir -p "$D/custom attacks"
+          mkdir -p "$D/custom attacks" "$D/enemy sprites"
           cp bts.wuhb "$D/Bad Time Simulator.wuhb"
           if [ -d "custom attacks" ]; then cp -r "custom attacks/." "$D/custom attacks/"; fi
 

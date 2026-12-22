@@ -34,3 +34,9 @@ O build gera o pacote `Bad-Time-Simulator-Wii-U-Edition.zip`. Ao extrair, aparec
 
 Copie a pasta inteira para `SD:/wiiu/apps/`. No jogo: **Custom attack > Load attack** lista os `.csv`
 da pasta (a lista é lida de novo toda vez que você abre), escolha um e use **Run attack**.
+
+## Sprites do inimigo
+
+Na pasta `enemy sprites` (ao lado do `.wuhb`) você pode colocar os seus próprios PNGs: `head.png`, `torso.png`
+e `legs.png` (opcional: `head_tired.png` e `layout.txt` com `scale=2`, `torso_dy=0`, `head_dy=0`).
+Sem arquivos lá, o jogo usa o esqueleto que vem junto.
