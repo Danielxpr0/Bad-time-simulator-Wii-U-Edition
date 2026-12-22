@@ -51,9 +51,12 @@ jobs:
           mkdir -p "$D/custom attacks" "$D/enemy sprites"
           cp bts.wuhb "$D/Bad Time Simulator.wuhb"
           if [ -d "custom attacks" ]; then cp -r "custom attacks/." "$D/custom attacks/"; fi
+          # o zip do GitHub não leva pasta vazia: um arquivo escondido e vazio faz as pastas virem no pacote
+          touch "$D/custom attacks/.keep" "$D/enemy sprites/.keep"
 
       - name: Guardar o pacote
         uses: actions/upload-artifact@v4
         with:
           name: Bad-Time-Simulator-Wii-U-Edition
           path: dist
+          include-hidden-files: true
